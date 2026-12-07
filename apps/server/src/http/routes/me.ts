@@ -100,6 +100,25 @@ export const meRoutes =
     app.get("/api/me/reminders", async (request) => services.reminders.settings(who(request).userId));
     app.put("/api/me/reminders", async (request) => services.reminders.saveSettings(who(request).userId, request.body));
 
+    // Devices that receive push messages.
+    app.get("/api/push/key", async () => ({ publicKey: await services.push.publicKey() }));
+    app.get("/api/push/devices", async (request) => services.push.devices(who(request).userId));
+    app.post("/api/push/devices", async (request) => {
+      const input = z
+        .object({
+          endpoint: z.string().url().max(1000),
+          keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
+          device: z.string().max(200),
+        })
+        .parse(request.body);
+      return services.push.subscribe(who(request).userId, input);
+    });
+    app.delete<{ Params: { id: string } }>("/api/push/devices/:id", async (request) => {
+      await services.push.remove(who(request).userId, request.params.id);
+      return { ok: true };
+    });
+    app.post<{ Params: { id: string } }>("/api/push/devices/:id/test", async (request) => services.push.test(who(request).userId, request.params.id));
+
     app.get("/api/me/deletion", async (request) => services.users.deletionCheck(who(request).userId));
 
     app.delete("/api/me", async (request) => {

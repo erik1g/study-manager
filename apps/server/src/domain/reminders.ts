@@ -99,7 +99,7 @@ export function remindersOf(db: Db) {
     async settings(userId: string): Promise<ReminderSettings> {
       const row = await db.query.reminderSettings.findFirst({ where: eq(reminderSettings.userId, userId) });
       if (!row) return DEFAULT_REMINDERS;
-      return { deadlinesOn: row.deadlinesOn, deadlines: row.deadlines, tasksOn: row.tasksOn, tasks: row.tasks };
+      return { deadlinesOn: row.deadlinesOn, deadlines: row.deadlines, tasksOn: row.tasksOn, tasks: row.tasks, genericPush: row.genericPush };
     },
 
     async saveSettings(userId: string, input: unknown): Promise<ReminderSettings> {

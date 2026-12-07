@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { Button, Card, Chip, EmptyState, Illustration, LinkButton, List, ListRow, Notice, PageSkeleton, SearchButton, SectionHeader, type Tone } from "@study/ui";
 import { DeadlineRow, TaskRow, deadlineOpen } from "../components/Agenda";
 import { CourseCard } from "../components/CourseCard";
+import { PushHint } from "../components/PushHint";
 import { ConfirmDialog } from "../components/Dialog";
 import { NewCourseDialog } from "../components/NewCourseDialog";
 import { t, errorMessage, formatLongDate, formatTime, semesterName, semesterOf, today } from "../i18n";
@@ -236,6 +237,7 @@ export function OverviewView() {
         }
       />
       {error && <Notice tone="danger">{error}</Notice>}
+      <PushHint />
 
       <div className="today-grid">
         <DayCard items={items} />

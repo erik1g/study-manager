@@ -191,8 +191,40 @@ export const reminderSettings = pgTable("reminder_settings", {
   deadlines: jsonb("deadlines").$type<ReminderEntry[]>().notNull(),
   tasksOn: boolean("tasks_on").notNull(),
   tasks: jsonb("tasks").$type<ReminderBefore[]>().notNull(),
+  /** Push messages say only "a deadline is due", not what. */
+  genericPush: boolean("generic_push").notNull().default(false),
   /** Reminders due before a change of the settings are not sent late. */
   updatedAt: at("updated_at").notNull().defaultNow(),
+});
+
+/** A device (browser) that receives push messages of a user. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    /** Where the browser's push service takes messages for this device. */
+    endpoint: text("endpoint").notNull().unique(),
+    /** The device's keys for encrypting the messages. */
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** A name for the list, such as "Firefox on Windows". */
+    device: text("device").notNull(),
+    createdAt: createdAt(),
+    lastSuccessAt: at("last_success_at"),
+    /** Failed sends in a row. */
+    failures: integer("failures").notNull().default(0),
+  },
+  (t) => [index().on(t.userId)],
+);
+
+/** Secrets of the installation that the server makes itself, such as its push keys. */
+export const instanceSecrets = pgTable("instance_secrets", {
+  name: text("name").primaryKey(),
+  value: text("value").notNull(),
+  createdAt: createdAt(),
 });
 
 /** A document of a subject, stored as a plain file on disk. */

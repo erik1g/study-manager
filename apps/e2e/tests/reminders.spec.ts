@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, openSubject, signIn, test } from "./helpers";
 
 test.describe("Erinnerungen", () => {
@@ -88,5 +89,103 @@ test.describe("Erinnerungen", () => {
     await expect(page.getByRole("link", { name: "Zum Fach" })).toHaveAttribute("href", "/fach/00000000-0000-4000-8000-0000000000aa");
     await page.getByRole("link", { name: "Zur Planung" }).click();
     await expect(page).toHaveURL("/planung?datum=2026-11-04");
+  });
+});
+
+test.describe("Benachrichtigungen auf dem Gerät", () => {
+  /** Whether this browser has Web Push at all. */
+  const canPush = (page: Page) => page.evaluate(() => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
+
+  test("bietet sie einmal an; „Nicht jetzt“ bleibt auf diesem Gerät", async ({ page }) => {
+    await signIn(page, "mira");
+    test.skip(!(await canPush(page)), "Dieser Browser hat kein Web Push");
+    test.skip(await page.evaluate(() => Notification.permission !== "default"), "Der Browser hat schon entschieden");
+    const hint = page.getByRole("status").filter({ hasText: "Auf diesem Gerät erinnert werden" });
+    await expect(hint).toBeVisible();
+    await hint.getByRole("button", { name: "Nicht jetzt" }).click();
+    await expect(hint).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByText("Auf diesem Gerät erinnert werden")).toHaveCount(0);
+  });
+
+  test("schaltet sie auf diesem Gerät ein, listet das Gerät und schaltet sie wieder aus", async ({ page, context, browserName }) => {
+    test.skip(browserName !== "chromium", "Erlaubnis und Push-Dienst lassen sich nur in Chromium nachstellen");
+    await context.grantPermissions(["notifications"]);
+    // Headless Chromium answers "denied" whatever was granted, and the browser's push
+    // service is not reachable from the test: the permission and subscribing are replaced, nothing else.
+    await page.addInitScript(() => {
+      Object.defineProperty(Notification, "permission", { get: () => "granted" });
+      Notification.requestPermission = async () => "granted";
+      let current: PushSubscription | null = null;
+      PushManager.prototype.subscribe = async function (options?: PushSubscriptionOptionsInit) {
+        current = {
+          endpoint: "https://fcm.googleapis.com/fcm/send/e2e",
+          options: { applicationServerKey: options?.applicationServerKey ?? null, userVisibleOnly: true },
+          toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/e2e", keys: { p256dh: "e2e-key", auth: "e2e-auth" } }),
+          unsubscribe: async () => ((current = null), true),
+        } as unknown as PushSubscription;
+        return current;
+      };
+      PushManager.prototype.getSubscription = async () => current;
+    });
+    // The server would check the push service's address on the network; the device list is kept here.
+    let devices: { id: string; device: string; endpoint: string; createdAt: string; lastSuccessAt: string | null }[] = [];
+    await page.route(/\/api\/push\/devices(\/[^/]+)?$/, async (route) => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        const body = request.postDataJSON() as { endpoint: string; device: string };
+        const device = { id: "00000000-0000-4000-8000-0000000000d1", device: body.device, endpoint: body.endpoint, createdAt: "2026-11-03T09:00:00Z", lastSuccessAt: null };
+        devices = [device];
+        return route.fulfill({ json: device });
+      }
+      if (request.method() === "DELETE") {
+        devices = [];
+        return route.fulfill({ json: { ok: true } });
+      }
+      return route.fulfill({ json: devices });
+    });
+
+    await signIn(page, "jonas");
+    await page.goto("/einstellungen/erinnerungen");
+    const card = page.getByRole("region", { name: "Benachrichtigungen auf diesem Gerät" });
+    await expect(card.getByText("Noch kein Gerät bekommt Benachrichtigungen.")).toBeVisible();
+    const keyAsked = page.waitForResponse((r) => r.url().endsWith("/api/push/key") && r.ok());
+    await card.getByRole("switch", { name: "Benachrichtigungen auf diesem Gerät" }).check({ force: true });
+    await keyAsked;
+    await expect(page.getByText("Benachrichtigungen sind auf diesem Gerät an.")).toBeVisible();
+    await expect(card.getByRole("switch", { name: "Benachrichtigungen auf diesem Gerät" })).toBeChecked();
+    const list = card.getByRole("list", { name: "Deine Geräte" });
+    await expect(list.getByText(/^Chrome · /)).toBeVisible();
+    await expect(list.getByText("Dieses Gerät")).toBeVisible();
+    // The service worker is the app's own and in charge of the whole app.
+    expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistration("/"))?.active?.scriptURL)).toMatch(/\/sw\.js$/);
+
+    await card.getByRole("switch", { name: "Benachrichtigungen auf diesem Gerät" }).uncheck({ force: true });
+    await expect(page.getByText("Benachrichtigungen sind auf diesem Gerät aus.")).toBeVisible();
+    await expect(card.getByText("Noch kein Gerät bekommt Benachrichtigungen.")).toBeVisible();
+  });
+
+  test("erklärt, wenn dieser Browser keine Benachrichtigungen kann", async ({ page }) => {
+    await signIn(page, "sina");
+    test.skip(await canPush(page), "Dieser Browser hat Web Push");
+    await page.goto("/einstellungen/erinnerungen");
+    const card = page.getByRole("region", { name: "Benachrichtigungen auf diesem Gerät" });
+    await expect(card.getByText(/Home-Bildschirm|kann keine Benachrichtigungen zeigen/)).toBeVisible();
+    await expect(card.getByRole("switch", { name: "Benachrichtigungen auf diesem Gerät" })).toHaveCount(0);
+  });
+
+  test("blendet Details aus und wieder ein", async ({ page }) => {
+    await signIn(page, "mira");
+    await page.goto("/einstellungen/erinnerungen");
+    const saved = () => page.waitForResponse((r) => r.url().endsWith("/api/me/reminders") && r.request().method() === "PUT" && r.ok());
+    let done = saved();
+    await page.getByRole("switch", { name: "Details in Benachrichtigungen ausblenden" }).check({ force: true });
+    await done;
+    await page.reload();
+    await expect(page.getByRole("switch", { name: "Details in Benachrichtigungen ausblenden" })).toBeChecked();
+    done = saved();
+    await page.getByRole("switch", { name: "Details in Benachrichtigungen ausblenden" }).uncheck({ force: true });
+    await done;
   });
 });
