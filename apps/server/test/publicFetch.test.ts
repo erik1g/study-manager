@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPrivateAddress, LinkNotAllowed, publicUrl } from "../src/text/publicFetch.ts";
+import { checkedLookup, fetchPublicText, isPrivateAddress, LinkNotAllowed, publicUrl } from "../src/text/publicFetch.ts";
 
 const resolver = (map: Record<string, string[]>) =>
   (async (host: string) => (map[host] ?? []).map((address) => ({ address, family: address.includes(":") ? 6 : 4 }))) as never;
@@ -43,6 +43,24 @@ describe("links the server fetches for users", () => {
       expect(isPrivateAddress(ip), ip).toBe(false);
     }
     for (const nonsense of ["", "::ffff:999.0.0.1", "1:2:3:4:5:6:7:8:9", "1::2::3", "g::1"]) expect(isPrivateAddress(nonsense), nonsense).toBe(true);
+  });
+
+  it("does not connect when a name answers differently at connection time (DNS rebinding)", async () => {
+    let calls = 0;
+    // Public for the check, then the server's own address for the connection.
+    const rebinding = (async () => [{ address: calls++ === 0 ? "141.58.1.1" : "127.0.0.1", family: 4 }]) as never;
+    await expect(fetchPublicText("https://rebind.example.org/cal.ics", { resolve: rebinding })).rejects.toBeInstanceOf(LinkNotAllowed);
+    expect(calls).toBe(2);
+  });
+
+  it("checks every address of a name when connecting, in both ways Node asks", async () => {
+    const lookup = checkedLookup(resolver({ "campus.example.org": ["141.58.1.1", "2a00:1450:4001:80b::200e"], "mixed.example.org": ["141.58.1.1", "fd00::1"] }));
+    const ask = (host: string, all: boolean) =>
+      new Promise((resolve, reject) => lookup(host, { all }, (error, address, family) => (error ? reject(error) : resolve(all ? address : [address, family]))));
+    await expect(ask("campus.example.org", false)).resolves.toEqual(["141.58.1.1", 4]);
+    await expect(ask("campus.example.org", true)).resolves.toHaveLength(2);
+    await expect(ask("mixed.example.org", true)).rejects.toBeInstanceOf(LinkNotAllowed);
+    await expect(ask("unknown.example.org", false)).rejects.toMatchObject({ code: "ENOTFOUND" });
   });
 
   it("refuses links that write a local address as IPv6", async () => {
