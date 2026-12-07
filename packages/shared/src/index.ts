@@ -166,6 +166,8 @@ export const reminderSettingsSchema = z.object({
   deadlines: z.array(reminderEntrySchema).max(REMINDER_MAX_ENTRIES).transform(tidy),
   tasksOn: z.boolean(),
   tasks: z.array(reminderBefore).max(REMINDER_MAX_ENTRIES).transform(tidy),
+  /** Push messages say only that something is due, not what (for lock screens and shared screens). */
+  genericPush: z.boolean().default(false),
 });
 export type ReminderSettings = z.infer<typeof reminderSettingsSchema>;
 
@@ -177,6 +179,7 @@ export const DEFAULT_REMINDERS: ReminderSettings = {
   ],
   tasksOn: true,
   tasks: [{ type: "before", minutes: 10 }],
+  genericPush: false,
 };
 
 // --- Calendar subscriptions ---------------------------------------------

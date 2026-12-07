@@ -12,7 +12,7 @@ import { isIP, type LookupFunction } from "node:net";
 const MAX_REDIRECTS = 5;
 
 /** How names are resolved; tests pass their own. */
-type Resolve = (host: string, options: { all: true }) => Promise<LookupAddress[]>;
+export type Resolve = (host: string, options: { all: true }) => Promise<LookupAddress[]>;
 
 export class LinkNotAllowed extends Error {}
 

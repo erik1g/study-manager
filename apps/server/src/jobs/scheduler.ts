@@ -40,7 +40,15 @@ export async function startScheduler(databaseUrl: string, services: Services, lo
   });
   await boss.work("reminders", async () => {
     const made = await services.reminders.run();
-    if (made.length > 0) log.info({ reminders: made.length }, "reminders made");
+    if (made.length === 0) return;
+    log.info({ reminders: made.length }, "reminders made");
+    // The reminders are in the notifications already; a failed push does not undo them.
+    try {
+      const pushed = await services.push.deliver(made);
+      log.info(pushed, "reminders pushed");
+    } catch (error) {
+      log.error(error, "pushing reminders");
+    }
   });
   await boss.work("backup", async () => {
     const result = await runBackup();

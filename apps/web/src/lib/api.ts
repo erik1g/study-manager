@@ -151,6 +151,15 @@ export interface AppNotification {
   read: boolean;
 }
 
+/** A device (browser) that gets push messages. */
+export interface PushDevice {
+  id: string;
+  device: string;
+  endpoint: string;
+  createdAt: string;
+  lastSuccessAt: string | null;
+}
+
 export interface Task {
   id: string;
   courseId: string | null;
@@ -439,6 +448,11 @@ export const api = {
   setCourseReminders: (id: string, on: boolean) => put(`/api/courses/${id}/reminders`, { on }),
   reminderSettings: () => get<ReminderSettings>("/api/me/reminders"),
   saveReminderSettings: (settings: ReminderSettings) => put<ReminderSettings>("/api/me/reminders", settings),
+  pushKey: () => get<{ publicKey: string }>("/api/push/key"),
+  pushDevices: () => get<PushDevice[]>("/api/push/devices"),
+  addPushDevice: (device: { endpoint: string; keys: { p256dh: string; auth: string }; device: string }) => post<PushDevice>("/api/push/devices", device),
+  removePushDevice: (id: string) => del(`/api/push/devices/${id}`),
+  testPushDevice: (id: string) => post(`/api/push/devices/${id}/test`),
   members: (id: string) => get<Member[]>(`/api/courses/${id}/members`),
   setRole: (id: string, userId: string, role: CourseRole) => put(`/api/courses/${id}/members/${userId}`, { role }),
   removeMember: (id: string, userId: string) => del(`/api/courses/${id}/members/${userId}`),
