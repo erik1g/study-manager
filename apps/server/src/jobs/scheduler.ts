@@ -7,6 +7,8 @@ import { runBackup } from "./backup.ts";
 
 const JOBS = {
   "feeds-refresh": { cron: "17 * * * *" },
+  // Deadlines and tasks the users want to be reminded of.
+  reminders: { cron: "* * * * *" },
   // Documents the index missed, e.g. while the server was down.
   "index-missing": { cron: "*/10 * * * *" },
   backup: { cron: "30 3 * * *" },
@@ -36,6 +38,10 @@ export async function startScheduler(databaseUrl: string, services: Services, lo
   await boss.work("feeds-refresh", async () => {
     await services.calendar.refreshAll();
   });
+  await boss.work("reminders", async () => {
+    const made = await services.reminders.run();
+    if (made.length > 0) log.info({ reminders: made.length }, "reminders made");
+  });
   await boss.work("backup", async () => {
     const result = await runBackup();
     log.info(result, "backup done");
@@ -45,6 +51,8 @@ export async function startScheduler(databaseUrl: string, services: Services, lo
     log.info({ removed }, "trash purged");
     const pruned = await services.activity.prune();
     log.info({ pruned }, "old activity pruned");
+    const reminders = await services.reminders.prune();
+    log.info({ reminders }, "old reminders pruned");
   });
   // Once right after start, so that a fresh server has its calendars and index.
   await boss.send("feeds-refresh", {});

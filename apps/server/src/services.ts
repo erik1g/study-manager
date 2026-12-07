@@ -16,6 +16,7 @@ import { recordingsOf } from "./domain/recordings.ts";
 import { keysOf } from "./domain/keys.ts";
 import { planningOf } from "./domain/planning.ts";
 import { programsOf } from "./domain/programs.ts";
+import { remindersOf } from "./domain/reminders.ts";
 import { users } from "./domain/users.ts";
 import { localEmbedder, type Embedder } from "./search/embedder.ts";
 import { searchOf } from "./search/search.ts";
@@ -62,6 +63,7 @@ export function buildServices(options: ServiceOptions) {
     programs: programsOf(db, options.filesDir),
     files: filesOf(db, options.filesDir),
     planning: planningOf(db),
+    reminders: remindersOf(db),
     calendar: calendarOf(db, options.fetchText),
     keys: keysOf(db),
     connectedApps: connectedAppsOf(db),

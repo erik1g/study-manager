@@ -1408,6 +1408,30 @@ body {
   flex-wrap: wrap;
   gap: 6px;
 }
+/* A reminder in the list: an icon in place of a person's picture. */
+.notification-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--ui-blau-glow);
+}
+
+/* Adding a reminder: the fields side by side, wrapping on phones. */
+.reminder-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ui-space-3);
+}
+.reminder-add > * {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+.reminder-add > .ui-button {
+  flex: 0 0 auto;
+}
 @media (max-width: 600px) {
   .notification-open {
     flex-wrap: wrap;

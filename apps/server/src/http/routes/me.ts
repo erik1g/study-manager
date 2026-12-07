@@ -97,6 +97,9 @@ export const meRoutes =
 
     app.get("/api/people", async (request) => services.users.people(who(request).userId));
 
+    app.get("/api/me/reminders", async (request) => services.reminders.settings(who(request).userId));
+    app.put("/api/me/reminders", async (request) => services.reminders.saveSettings(who(request).userId, request.body));
+
     app.get("/api/me/deletion", async (request) => services.users.deletionCheck(who(request).userId));
 
     app.delete("/api/me", async (request) => {
