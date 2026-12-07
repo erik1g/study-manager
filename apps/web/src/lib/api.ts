@@ -1,5 +1,5 @@
 // The backend, as the web app calls it. Every call carries the session token.
-import type { CourseDraft, CourseRole, DeadlineDraft, FeedDraft, FileFolder, Locale, ModuleData, ProgramDraft, TaskDraft } from "@study/shared";
+import type { CourseDraft, CourseRole, DeadlineDraft, FeedDraft, FileFolder, Locale, ModuleData, ProgramDraft, ReminderSettings, TaskDraft } from "@study/shared";
 import { accessToken } from "./auth";
 
 export class ApiError extends Error {
@@ -66,6 +66,8 @@ export interface Course {
   moduleId: string | null;
   role: CourseRole;
   color: string | null;
+  /** Whether the course's deadlines remind this member. */
+  reminders: boolean;
   memberCount: number;
   /** The language of what is written into the course (notes, transcripts). */
   locale: Locale;
@@ -130,12 +132,21 @@ export interface PendingInvitation {
 
 export interface AppNotification {
   id: string;
-  kind: "course_invitation" | "invitation_accepted" | "invitation_declined";
+  kind: "course_invitation" | "invitation_accepted" | "invitation_declined" | "deadline_reminder" | "task_reminder";
   courseId: string | null;
   courseTitle: string | null;
   actorId: string | null;
   actorName: string | null;
-  data: { role?: CourseRole; status?: "open" | "accepted" | "declined" | "withdrawn" };
+  data: {
+    role?: CourseRole;
+    status?: "open" | "accepted" | "declined" | "withdrawn";
+    /** Reminders: what they are about and when it is due (all-day: 23:59). */
+    deadlineId?: string;
+    taskId?: string;
+    title?: string;
+    at?: string;
+    allDay?: boolean;
+  };
   createdAt: string;
   read: boolean;
 }
@@ -425,6 +436,9 @@ export const api = {
   updateCourse: (id: string, change: { title?: string; semester?: string; credits?: number | null }) => patch(`/api/courses/${id}`, change),
   deleteCourse: (id: string) => del(`/api/courses/${id}`),
   setCourseColor: (id: string, color: string | null) => put(`/api/courses/${id}/color`, { color }),
+  setCourseReminders: (id: string, on: boolean) => put(`/api/courses/${id}/reminders`, { on }),
+  reminderSettings: () => get<ReminderSettings>("/api/me/reminders"),
+  saveReminderSettings: (settings: ReminderSettings) => put<ReminderSettings>("/api/me/reminders", settings),
   members: (id: string) => get<Member[]>(`/api/courses/${id}/members`),
   setRole: (id: string, userId: string, role: CourseRole) => put(`/api/courses/${id}/members/${userId}`, { role }),
   removeMember: (id: string, userId: string) => del(`/api/courses/${id}/members/${userId}`),

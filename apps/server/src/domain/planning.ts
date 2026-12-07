@@ -190,7 +190,7 @@ export function planningOf(db: Db) {
       if (draft.courseId && draft.courseId !== existing.courseId) await requireRole(db, userId, draft.courseId, "editor");
       const [row] = await db
         .update(deadlines)
-        .set({ ...fromDraft(draft), ownerId: draft.courseId ? null : userId, updatedAt: new Date() })
+        .set({ ...fromDraft(draft), ownerId: draft.courseId ? null : userId, updatedAt: new Date(), updatedBy: userId })
         .where(eq(deadlines.id, deadlineId))
         .returning();
       // Private deadlines are nobody else's business.

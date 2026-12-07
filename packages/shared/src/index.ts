@@ -128,6 +128,57 @@ export type TaskDraft = z.infer<typeof taskDraftSchema>;
 /** How long a task planned at a time but without an estimate is blocked out. */
 export const DEFAULT_SLOT_MINUTES = 60;
 
+// --- Reminders -------------------------------------------------------------
+
+/**
+ * How far ahead a reminder may be. Sent reminders are kept a little longer
+ * (30 days), so that none is sent twice while its deadline is still ahead.
+ */
+export const REMINDER_MAX_DAYS = 28;
+/** Reminders per list. */
+export const REMINDER_MAX_ENTRIES = 10;
+
+const reminderBefore = z.object({ type: z.literal("before"), minutes: z.number().int().min(1).max(REMINDER_MAX_DAYS * 24 * 60) });
+const reminderOnDay = z.object({ type: z.literal("day"), days: z.number().int().min(0).max(REMINDER_MAX_DAYS), time: clock });
+
+/**
+ * One reminder: a span before the item ("2 hours before"), or a time on a day
+ * before it ("1 day before at 18:00"; 0 days is the day itself). An all-day
+ * deadline counts as ending at 23:59 of its date.
+ */
+export const reminderEntrySchema = z.discriminatedUnion("type", [reminderBefore, reminderOnDay]);
+export type ReminderEntry = z.infer<typeof reminderEntrySchema>;
+export type ReminderBefore = z.infer<typeof reminderBefore>;
+
+/** A key that names one reminder, the same for equal reminders. */
+export const reminderKey = (entry: ReminderEntry) => (entry.type === "before" ? `b${entry.minutes}` : `d${entry.days}@${entry.time}`);
+
+/** Without duplicates, the earliest reminder first. */
+function tidy<T extends ReminderEntry>(entries: T[]): T[] {
+  const ahead = (e: ReminderEntry) => (e.type === "before" ? e.minutes : e.days * 24 * 60 + 24 * 60 - Number(e.time.slice(0, 2)) * 60 - Number(e.time.slice(3)));
+  const seen = new Set<string>();
+  return entries.filter((e) => !seen.has(reminderKey(e)) && seen.add(reminderKey(e))).sort((a, b) => ahead(b) - ahead(a));
+}
+
+/** When a user wants to be reminded: one list for all deadlines, one for tasks planned at a time. */
+export const reminderSettingsSchema = z.object({
+  deadlinesOn: z.boolean(),
+  deadlines: z.array(reminderEntrySchema).max(REMINDER_MAX_ENTRIES).transform(tidy),
+  tasksOn: z.boolean(),
+  tasks: z.array(reminderBefore).max(REMINDER_MAX_ENTRIES).transform(tidy),
+});
+export type ReminderSettings = z.infer<typeof reminderSettingsSchema>;
+
+export const DEFAULT_REMINDERS: ReminderSettings = {
+  deadlinesOn: true,
+  deadlines: [
+    { type: "day", days: 1, time: "18:00" },
+    { type: "day", days: 0, time: "08:00" },
+  ],
+  tasksOn: true,
+  tasks: [{ type: "before", minutes: 10 }],
+};
+
 // --- Calendar subscriptions ---------------------------------------------
 
 export const feedDraftSchema = z.object({
