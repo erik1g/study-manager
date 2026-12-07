@@ -171,8 +171,45 @@ test.describe("Benachrichtigungen auf dem Gerät", () => {
     test.skip(await canPush(page), "Dieser Browser hat Web Push");
     await page.goto("/einstellungen/erinnerungen");
     const card = page.getByRole("region", { name: "Benachrichtigungen auf diesem Gerät" });
-    await expect(card.getByText(/Home-Bildschirm|kann keine Benachrichtigungen zeigen/)).toBeVisible();
+    await expect(card.getByText(/Home-Bildschirm hinzufügen|kann keine Benachrichtigungen zeigen|brauchen iOS 16.4/)).toBeVisible();
     await expect(card.getByRole("switch", { name: "Benachrichtigungen auf diesem Gerät" })).toHaveCount(0);
+  });
+
+  test.describe("auf dem iPhone im Browser-Tab", () => {
+    test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1" });
+
+    test("erklärt den Weg über den Home-Bildschirm, auf der Startseite und in den Einstellungen", async ({ page }) => {
+      // Safari in a tab has no push.
+      await page.addInitScript(() => {
+        delete (window as { PushManager?: unknown }).PushManager;
+      });
+      await signIn(page, "sina");
+      const guide = page.getByRole("status").filter({ hasText: "Study Manager zum Home-Bildschirm hinzufügen" });
+      await expect(guide).toBeVisible();
+      await expect(guide.getByRole("listitem")).toHaveText([/In neueren Safari-Versionen/, /Zum Home-Bildschirm/, /Einstellungen → Erinnerungen/]);
+
+      await page.goto("/einstellungen/erinnerungen");
+      const card = page.getByRole("region", { name: "Benachrichtigungen auf diesem Gerät" });
+      await expect(card.getByText("Study Manager zum Home-Bildschirm hinzufügen")).toBeVisible();
+      await expect(card.getByRole("switch", { name: "Benachrichtigungen auf diesem Gerät" })).toHaveCount(0);
+
+      // "Not now" on the start page is remembered.
+      await page.goto("/");
+      await page.getByRole("status").filter({ hasText: "Study Manager zum Home-Bildschirm hinzufügen" }).getByRole("button", { name: "Nicht jetzt" }).click();
+      await page.reload();
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByText("Study Manager zum Home-Bildschirm hinzufügen")).toHaveCount(0);
+    });
+  });
+
+  test("bringt Symbole mit, die iOS und Android für den Home-Bildschirm nehmen", async ({ request }) => {
+    const manifest = (await (await request.get("/manifest.webmanifest")).json()) as { icons: { src: string; purpose: string }[] };
+    expect(manifest.icons.map((i) => `${i.src} ${i.purpose}`)).toEqual(expect.arrayContaining(["/icon-192.png any", "/icon-512.png any", "/icon-maskable-512.png maskable"]));
+    for (const path of ["/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"]) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(200);
+      expect(response.headers()["content-type"], path).toBe("image/png");
+    }
   });
 
   test("blendet Details aus und wieder ein", async ({ page }) => {
