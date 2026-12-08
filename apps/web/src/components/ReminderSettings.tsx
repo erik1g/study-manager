@@ -14,6 +14,7 @@ import {
 import { t, errorMessage, formatDateTime } from "../i18n";
 import { api, type PushDevice } from "../lib/api";
 import { currentSubscription, pushBlocked, pushSupport, turnOffPush, turnOnPush } from "../lib/push";
+import { InstallGuide } from "./InstallGuide";
 import { useSession } from "../lib/session";
 
 const DAY = 24 * 60;
@@ -174,7 +175,8 @@ function PushSettings({ generic, onGeneric }: { generic: boolean; onGeneric: (on
 
   return (
     <Part title={t.push.title} text={t.push.text}>
-      {support === "install" && <Notice>{t.push.install}</Notice>}
+      {support === "install" && <InstallGuide />}
+      {support === "update" && <Notice>{t.push.update}</Notice>}
       {support === "no" && <Notice>{t.push.unsupported}</Notice>}
       {support === "yes" &&
         (pushBlocked() ? (

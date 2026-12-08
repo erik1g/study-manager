@@ -9,17 +9,40 @@ export type PushSupport =
   | "yes"
   /** iPhone or iPad in a browser tab: only after "Add to Home Screen". */
   | "install"
+  /** iPhone or iPad with an iOS older than 16.4: no push at all. */
+  | "update"
   /** The browser has no push at all (or a private window). */
   | "no";
 
-const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const installed = () => window.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+/** iPhone, iPod or iPad (an iPad says it is a Mac, but has touch). */
+export const isAppleMobile = (agent = navigator.userAgent, touchPoints = navigator.maxTouchPoints) =>
+  /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && touchPoints > 1);
+
+/** The iOS version as [major, minor], or null when unknown (an iPad reports macOS). */
+export function iosVersion(agent = navigator.userAgent): [number, number] | null {
+  const match = /OS (\d+)_(\d+)/.exec(agent);
+  return match && /iPhone|iPad|iPod/.test(agent) ? [Number(match[1]), Number(match[2])] : null;
+}
+
+/** Whether the app runs from the Home Screen instead of a browser tab. */
+export const installed = () => window.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+/** Which iOS browser this is; Safari and the others put "Share" in different places. */
+export const iosBrowser = (agent = navigator.userAgent): "safari" | "other" => (/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(agent) ? "other" : "safari");
+
+/** What a browser with these features can do; split out to be testable. */
+export function supportOf(can: boolean, agent: string, touchPoints: number, standalone: boolean): PushSupport {
+  if (can) return "yes";
+  if (!isAppleMobile(agent, touchPoints)) return "no";
+  const version = iosVersion(agent);
+  if (version && (version[0] < 16 || (version[0] === 16 && version[1] < 4))) return "update";
+  return standalone ? "no" : "install";
+}
 
 export function pushSupport(): PushSupport {
-  const can = typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-  if (can) return "yes";
-  if (typeof window !== "undefined" && isApple() && !installed()) return "install";
-  return "no";
+  if (typeof window === "undefined") return "no";
+  const can = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  return supportOf(can, navigator.userAgent, navigator.maxTouchPoints, installed());
 }
 
 /** Whether the user has blocked notifications for this site. */

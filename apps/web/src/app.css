@@ -1217,6 +1217,17 @@ body {
   margin: 0;
   padding-left: 1.4em;
 }
+/* The hints about notifications: buttons below the text, also on a phone. */
+.push-hint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-3);
+}
+.install-steps {
+  gap: var(--ui-space-1);
+  margin: var(--ui-space-2) 0;
+}
 .check-list {
   display: grid;
   grid-template-columns: max-content 1fr;
