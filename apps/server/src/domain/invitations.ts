@@ -7,8 +7,9 @@ import { courseInvitations, courseMembers, courses, notifications, profiles } fr
 import { requireRole } from "./access.ts";
 import { record } from "./activity.ts";
 import { invalid, notFound } from "./errors.ts";
+import type { ReminderData, ReminderKind } from "./reminders.ts";
 
-export type NotificationKind = "course_invitation" | "invitation_accepted" | "invitation_declined";
+export type NotificationKind = "course_invitation" | "invitation_accepted" | "invitation_declined" | ReminderKind;
 
 export interface PersonMatch {
   id: string;
@@ -36,7 +37,7 @@ export interface NotificationView {
   courseTitle: string | null;
   actorId: string | null;
   actorName: string | null;
-  data: { role?: CourseRole; status?: "open" | "accepted" | "declined" | "withdrawn" };
+  data: { role?: CourseRole; status?: "open" | "accepted" | "declined" | "withdrawn" } & Partial<ReminderData>;
   createdAt: string;
   read: boolean;
 }

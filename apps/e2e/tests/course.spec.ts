@@ -9,7 +9,7 @@ test.describe("Ein Fach", () => {
   test("hat seine Bereiche als Reiter, die übrigen hinter ⋯", async ({ page }) => {
     const areas = page.getByRole("navigation", { name: "Bereiche des Fachs" });
     for (const tab of ["Überblick", "Dokumente", "Notizen", "Vorlesungen", "Lernkarten"]) await expect(areas.getByRole("button", { name: tab })).toBeVisible();
-    await areas.getByRole("button", { name: "Mitglieder, Aktivität und Papierkorb" }).click();
+    await areas.getByRole("button", { name: "Mitglieder, Aktivität, Papierkorb und Erinnerungen" }).click();
     await page.getByRole("menuitem", { name: "Mitglieder" }).click();
     await expect(page.getByText("Jonas Weber", { exact: true })).toBeVisible();
     await expect(page.getByText("Sina Okafor", { exact: true })).toBeVisible();
@@ -42,7 +42,7 @@ test.describe("Ein Fach", () => {
     await page.getByRole("menuitem", { name: "In den Papierkorb" }).click();
     await expect(page.getByRole("button", { name: /^Tutorium 1\.txt/ })).toHaveCount(0);
 
-    await page.getByRole("navigation", { name: "Bereiche des Fachs" }).getByRole("button", { name: "Mitglieder, Aktivität und Papierkorb" }).click();
+    await page.getByRole("navigation", { name: "Bereiche des Fachs" }).getByRole("button", { name: "Mitglieder, Aktivität, Papierkorb und Erinnerungen" }).click();
     await page.getByRole("menuitem", { name: "Papierkorb" }).click();
     await page.getByRole("button", { name: "Wiederherstellen" }).click();
     await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();

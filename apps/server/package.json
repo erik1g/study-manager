@@ -10,7 +10,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "admin:link": "tsx src/cli/admin-link.ts",
-    "invite": "tsx src/cli/invite.ts"
+    "invite": "tsx src/cli/invite.ts",
+    "push:rotate-keys": "tsx src/cli/rotate-push-keys.ts"
   },
   "dependencies": {
     "@fastify/multipart": "^9.0.0",
@@ -30,6 +31,7 @@
     "postgres": "^3.4.7",
     "ts-fsrs": "6.0.0",
     "tsx": "^4.20.0",
+    "web-push": "4.0.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {

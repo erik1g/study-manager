@@ -16,6 +16,8 @@ import { recordingsOf } from "./domain/recordings.ts";
 import { keysOf } from "./domain/keys.ts";
 import { planningOf } from "./domain/planning.ts";
 import { programsOf } from "./domain/programs.ts";
+import { pushOf, type PushTransport } from "./domain/push.ts";
+import { remindersOf } from "./domain/reminders.ts";
 import { users } from "./domain/users.ts";
 import { localEmbedder, type Embedder } from "./search/embedder.ts";
 import { searchOf } from "./search/search.ts";
@@ -32,6 +34,8 @@ export interface ServiceOptions {
   embedder?: Embedder;
   /** Whether the sign-in service can send mail. */
   mailEnabled?: boolean;
+  /** How push messages are sent; tests pass their own. */
+  pushTransport?: PushTransport;
 }
 
 export function buildServices(options: ServiceOptions) {
@@ -62,6 +66,8 @@ export function buildServices(options: ServiceOptions) {
     programs: programsOf(db, options.filesDir),
     files: filesOf(db, options.filesDir),
     planning: planningOf(db),
+    reminders: remindersOf(db),
+    push: pushOf(db, { siteUrl: options.siteUrl, transport: options.pushTransport }),
     calendar: calendarOf(db, options.fetchText),
     keys: keysOf(db),
     connectedApps: connectedAppsOf(db),

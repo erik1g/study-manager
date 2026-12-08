@@ -29,6 +29,11 @@ export const courseRoutes =
       await c.setColor(who(request).userId, request.params.id, color);
       return { ok: true };
     });
+    app.put<WithId>("/api/courses/:id/reminders", async (request) => {
+      const { on } = z.object({ on: z.boolean() }).parse(request.body);
+      await services.reminders.setCourseReminders(who(request).userId, request.params.id, on);
+      return { ok: true };
+    });
 
     app.get<WithId & { Querystring: { before?: string } }>("/api/courses/:id/activity", async (request) =>
       services.activity.ofCourse(who(request).userId, request.params.id, { before: request.query.before || undefined }),

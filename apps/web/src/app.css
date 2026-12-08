@@ -1217,6 +1217,17 @@ body {
   margin: 0;
   padding-left: 1.4em;
 }
+/* The hints about notifications: buttons below the text, also on a phone. */
+.push-hint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-3);
+}
+.install-steps {
+  gap: var(--ui-space-1);
+  margin: var(--ui-space-2) 0;
+}
 .check-list {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -1407,6 +1418,30 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+/* A reminder in the list: an icon in place of a person's picture. */
+.notification-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--ui-blau-glow);
+}
+
+/* Adding a reminder: the fields side by side, wrapping on phones. */
+.reminder-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ui-space-3);
+}
+.reminder-add > * {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+.reminder-add > .ui-button {
+  flex: 0 0 auto;
 }
 @media (max-width: 600px) {
   .notification-open {

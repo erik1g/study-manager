@@ -15,7 +15,7 @@ test.describe("Rollen", () => {
     await openSubject(page, "Regelungstechnik");
     await page.getByRole("navigation", { name: "Bereiche des Fachs" }).getByRole("button", { name: "Dokumente" }).click();
     await expect(page.getByRole("button", { name: "In „Skripte“ hochladen" })).toBeVisible();
-    await page.getByRole("navigation", { name: "Bereiche des Fachs" }).getByRole("button", { name: "Mitglieder, Aktivität und Papierkorb" }).click();
+    await page.getByRole("navigation", { name: "Bereiche des Fachs" }).getByRole("button", { name: "Mitglieder, Aktivität, Papierkorb und Erinnerungen" }).click();
     await page.getByRole("menuitem", { name: "Mitglieder" }).click();
     await expect(page.getByRole("combobox", { name: /Rolle von/ })).toHaveCount(0);
   });
