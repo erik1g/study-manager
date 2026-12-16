@@ -47,6 +47,7 @@ export type ActivityAction =
   | "recording.created"
   | "recording.changed"
   | "recording.deleted"
+  | "recording.replaced"
   | "recording.analysed"
   | "program.created"
   | "program.changed"

@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { Db } from "../db/client.ts";
 import { profiles, recordings } from "../db/schema.ts";
 import { requireRole } from "./access.ts";
-import { invalid, notFound } from "./errors.ts";
+import { conflict, invalid, notFound } from "./errors.ts";
 import { changes, record } from "./activity.ts";
 import type { notesOf } from "./notes.ts";
 import type { SectionNotes } from "./notesText.ts";
@@ -94,15 +94,50 @@ export function recordingsOf(db: Db, notes: ReturnType<typeof notesOf>) {
       };
     },
 
-    async create(userId: string, courseId: string, input: RecordingDraft) {
+    /** A lecture of the course with this title on this day, if there is one already. */
+    async existing(userId: string, courseId: string, title: string, date: string) {
+      await requireRole(db, userId, courseId, "viewer");
+      const rows = await db
+        .select({ id: recordings.id, title: recordings.title })
+        .from(recordings)
+        .where(and(eq(recordings.courseId, courseId), eq(recordings.date, date)));
+      return rows.find((r) => r.title.trim().toLowerCase() === title.trim().toLowerCase())?.id ?? null;
+    },
+
+    /**
+     * Adds a transcript. With `ifExists: "fail"`, a lecture with the same
+     * title on the same day is not added twice: the caller replaces it or
+     * keeps both on purpose.
+     */
+    async create(userId: string, courseId: string, input: RecordingDraft, options: { ifExists?: "keep" | "fail" } = {}) {
       await requireRole(db, userId, courseId, "editor");
       const draft = recordingDraftSchema.parse(input);
+      if (options.ifExists === "fail") {
+        const id = await this.existing(userId, courseId, draft.title, draft.date);
+        if (id) throw conflict("recording_exists", `A lecture "${draft.title}" on ${draft.date} exists already (${id}).`);
+      }
       const [row] = await db
         .insert(recordings)
         .values({ courseId, ...draft, language: draft.language ?? null, durationSeconds: draft.durationSeconds ?? null, createdBy: userId })
         .returning({ id: recordings.id });
       await record(db, { courseId, actorId: userId, action: "recording.created", subjectId: row!.id, subject: draft.title, details: { date: draft.date } });
       return row!.id;
+    },
+
+    /**
+     * Replaces a lecture's transcript, e.g. with a better one. The old
+     * evaluation no longer fits the text, so it waits for Claude again.
+     */
+    async replace(userId: string, recordingId: string, input: RecordingDraft) {
+      const row = await find(recordingId);
+      await requireRole(db, userId, row.courseId, "editor");
+      const draft = recordingDraftSchema.parse(input);
+      await db
+        .update(recordings)
+        .set({ ...draft, language: draft.language ?? null, durationSeconds: draft.durationSeconds ?? null, analysedAt: null, analysedBy: null })
+        .where(eq(recordings.id, recordingId));
+      await record(db, { courseId: row.courseId, actorId: userId, action: "recording.replaced", subjectId: row.id, subject: draft.title, details: { date: draft.date } });
+      return row.id;
     },
 
     async rename(userId: string, recordingId: string, change: { title?: string; date?: string }) {

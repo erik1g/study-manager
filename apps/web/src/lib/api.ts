@@ -577,6 +577,8 @@ export const api = {
   ) => post<{ id: string }>(`/api/courses/${courseId}/recordings`, draft),
   updateRecording: (id: string, change: { title?: string; date?: string }) => patch(`/api/recordings/${id}`, change),
   deleteRecording: (id: string) => del(`/api/recordings/${id}`),
+  replaceRecording: (id: string, draft: { title: string; date: string; language: string | null; durationSeconds: number | null; transcript: string }) =>
+    request<{ id: string }>("PUT", `/api/recordings/${id}`, draft),
   inbox: () => get<WorkItem[]>("/api/inbox"),
 
   admin: {
