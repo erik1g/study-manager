@@ -7,9 +7,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { MODULE_BATCH, moduleSchema } from "@study/shared";
+import { FILE_FOLDERS, MODULE_BATCH, moduleSchema } from "@study/shared";
 import type { Identity } from "../auth/identity.ts";
 import { AppError } from "../domain/errors.ts";
+import { MARKDOWN_MAX_BYTES } from "../domain/files.ts";
 import type { Services } from "../services.ts";
 import { pdfText } from "../text/pdf.ts";
 
@@ -167,6 +168,22 @@ export function mcpServer(services: Services, identity: Identity): McpServer {
       throw new AppError(400, "unreadable_type", `${file.mime} cannot be read as text.`);
     },
     true,
+  );
+
+  tool(
+    "create_document",
+    `Writes a Markdown document into a course's documents, for all members (e.g. a summary, a formula sheet, solutions the user worked out). Write it in the course's language; formulas in LaTeX ($…$). The name gets ".md"; if the folder has that name already, the new document is called "name (2).md" and nothing is overwritten. Folders: ${FILE_FOLDERS.join(", ")} (default sonstiges; use skripte only for actual lecture scripts, since those wait in the work inbox for an outline). At most ${MARKDOWN_MAX_BYTES / 1_000_000} MB.`,
+    {
+      course_id: z.string().uuid(),
+      name: z.string().min(1).max(180).describe('e.g. "Zusammenfassung Kapitel 3"'),
+      markdown: z.string().min(1),
+      folder: z.enum(FILE_FOLDERS).default("sonstiges"),
+    },
+    async ({ course_id, name, markdown, folder }) => {
+      const file = await services.files.writeMarkdown(user, course_id, folder, name, markdown);
+      services.indexLater(file.id);
+      return { id: file.id, name: file.name, folder: file.folder, link: `/fach/${course_id}?tab=dokumente` };
+    },
   );
 
   // --- Planning -----------------------------------------------------------

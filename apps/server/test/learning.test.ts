@@ -209,6 +209,41 @@ describe("Claude working through the inbox", () => {
     const notes = await call("get_notes", { course_id: course.id });
     expect(notes.shared).toContain("⚠️ „Merken Sie sich das für die Prüfung.“ → 1 Einführung");
   });
+
+  it("writes Markdown documents into the course, without overwriting any", async () => {
+    const { alex, lena, tom, course } = await subject();
+    const connect = async (userId: string) => {
+      const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+      await mcpServer(w.services, w.identity(userId)).connect(serverSide);
+      const client = new Client({ name: "test", version: "1" });
+      await client.connect(clientSide);
+      return async (name: string, args: Record<string, unknown> = {}) => {
+        const result = (await client.callTool({ name, arguments: args })) as { content: { text: string }[]; isError?: boolean };
+        if (result.isError) throw new Error(result.content[0]!.text);
+        return JSON.parse(result.content[0]!.text);
+      };
+    };
+    const call = await connect(lena);
+    const summary = await call("create_document", { course_id: course.id, name: "Zusammenfassung Kapitel 3", markdown: "# Kapitel 3\n\nDie Hyperperiode ist $\\mathrm{kgV}(T_i)$." });
+    expect(summary).toMatchObject({ name: "Zusammenfassung Kapitel 3.md", folder: "sonstiges" });
+    expect(await call("read_document", { file_id: summary.id })).toMatchObject({ text: "# Kapitel 3\n\nDie Hyperperiode ist $\\mathrm{kgV}(T_i)$.\n" });
+
+    // The same name again gets a new name; the first one stays as it was.
+    const again = await call("create_document", { course_id: course.id, name: "Zusammenfassung Kapitel 3.md", markdown: "Neu" });
+    expect(again.name).toBe("Zusammenfassung Kapitel 3 (2).md");
+    const files = await w.services.files.list(alex, course.id);
+    expect(files.filter((f) => f.folder === "sonstiges").map((f) => [f.name, f.mime, f.uploadedBy])).toEqual([
+      ["Zusammenfassung Kapitel 3 (2).md", "text/markdown", "Lena"],
+      ["Zusammenfassung Kapitel 3.md", "text/markdown", "Lena"],
+    ]);
+    // Not a script, so the inbox does not ask for an outline of it.
+    expect((await w.services.inbox.items(alex)).filter((i) => i.courseId === course.id)).toEqual([]);
+
+    // Readers may not write, and an unknown folder or a huge text is refused.
+    await expect((await connect(tom))("create_document", { course_id: course.id, name: "x", markdown: "x" })).rejects.toThrow("role_too_low");
+    await expect(call("create_document", { course_id: course.id, name: "x", markdown: "x", folder: "privat" })).rejects.toThrow();
+    await expect(call("create_document", { course_id: course.id, name: "x", markdown: "x".repeat(2_000_001) })).rejects.toThrow("document_too_large");
+  });
 });
 
 describe("the quick search", () => {
