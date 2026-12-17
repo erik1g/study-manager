@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { t } from "../i18n";
 import { sessionOn, sessionTitle } from "./lectures";
 import { dayInName, parseSubtitles, titleFromName, toMarkdown, transcriptFromFile } from "./transcribe";
 
@@ -55,7 +56,9 @@ describe("the session of a recording", () => {
     const sessions = [session("a", "2026-10-12T08:15:00", 1), session("b", "2026-10-19T08:15:00", 2), session("c", "2026-10-26T08:15:00", null, true)];
     expect(sessionOn(sessions, "2026-10-19")?.id).toBe("b");
     expect(sessionOn(sessions, "2026-10-26")).toBeNull();
-    expect(sessionTitle(sessions[1]!)).toBe("Regelungstechnik VO · Sitzung 2");
+    // The series without its group, with the number, in the interface language.
+    expect(sessionTitle(sessions[1]!)).toBe(t.lectures.sessionTitle("Regelungstechnik VO", 2));
+    expect(sessionTitle(sessions[1]!)).toMatch(/^Regelungstechnik VO · \S+ 2$/);
   });
 
   it("is not guessed when two sessions share the day", () => {
