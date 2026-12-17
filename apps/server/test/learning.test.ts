@@ -253,8 +253,13 @@ describe("Claude working through the inbox", () => {
     await expect(call("upload_transcript", { ...lecture, transcript: "neu" })).rejects.toThrow(`recording_exists`);
     expect(await call("upload_transcript", { ...lecture, transcript: "**[00:00:05]** Guten Morgen, besser.", replace_recording_id: first.id })).toEqual({ id: first.id, replaced: true });
     expect((await call("read_transcript", { recording_id: first.id })).text).toContain("besser");
-    await call("upload_transcript", { ...lecture, keep_both: true });
+    const second = await call("upload_transcript", { ...lecture, keep_both: true });
     expect(await call("list_recordings", { course_id: course.id })).toHaveLength(2);
+
+    // The duplicate goes again; readers may not delete.
+    await expect((await connect(tom))("delete_transcript", { recording_id: second.id })).rejects.toThrow("role_too_low");
+    expect(await call("delete_transcript", { recording_id: second.id })).toEqual({ deleted: true, title: "VO · Sitzung 2", date: "2026-10-19" });
+    expect((await call("list_recordings", { course_id: course.id })).map((r: { id: string }) => r.id)).toEqual([first.id]);
 
     // Readers may not upload, and a lecture of another course cannot be replaced from here.
     await expect((await connect(tom))("upload_transcript", lecture)).rejects.toThrow("role_too_low");

@@ -344,6 +344,17 @@ export function mcpServer(services: Services, identity: Identity): McpServer {
   );
 
   tool(
+    "delete_transcript",
+    "Deletes a lecture's transcript for all members of the course, e.g. a duplicate. Only when the user asked for it; name the lecture (title and day) and confirm with them first. What its evaluation already added to the notes stays.",
+    { recording_id: z.string().uuid() },
+    async ({ recording_id }) => {
+      const { title, date } = await services.recordings.get(user, recording_id);
+      await services.recordings.remove(user, recording_id);
+      return { deleted: true, title, date };
+    },
+  );
+
+  tool(
     "submit_lecture_notes",
     "Adds a lecture's evaluation to the shared notes: per section (id from notes_outline) key points in the course's language and verbatim exam hints with timestamp. Evaluating again replaces the old evaluation.",
     {
