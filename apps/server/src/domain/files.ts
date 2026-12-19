@@ -2,7 +2,8 @@
 // (`courses/<subject>/<folder>/<name>`), so that they can later be offered
 // as a network drive; the database knows who uploaded what. Deleting moves
 // a file to the subject's trash for 30 days.
-import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { and, desc, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { FILE_FOLDERS, type FileFolder } from "@study/shared";
@@ -13,6 +14,9 @@ import { record } from "./activity.ts";
 import { AppError, invalid, notFound } from "./errors.ts";
 
 export const TRASH_DAYS = 30;
+
+/** The largest Markdown document Claude may write in one go. */
+export const MARKDOWN_MAX_BYTES = 2_000_000;
 
 export interface FileView {
   id: string;
@@ -119,6 +123,27 @@ export function filesOf(db: Db, filesDir: string) {
         .returning();
       await record(db, { courseId, actorId: userId, action: "file.uploaded", subjectId: row!.id, subject: name, details: { folder, size: upload.size } });
       return view(row!, profile?.displayName);
+    },
+
+    /**
+     * A Markdown document written from text, e.g. by the user's Claude. It
+     * goes the same way as an upload: role, quota, a free name, the activity.
+     */
+    async writeMarkdown(userId: string, courseId: string, folder: string, name: string, content: string): Promise<FileView> {
+      await requireRole(db, userId, courseId, "editor");
+      if (Buffer.byteLength(content) > MARKDOWN_MAX_BYTES) throw invalid("document_too_large");
+      const base = cleanName(name).replace(/\.(md|markdown|txt)$/i, "");
+      const bytes = Buffer.from(content.endsWith("\n") ? content : `${content}\n`);
+      const tempPath = join(filesDir, ".tmp", randomUUID());
+      await mkdir(dirname(tempPath), { recursive: true });
+      await writeFile(tempPath, bytes);
+      return this.upload(userId, courseId, folder, {
+        tempPath,
+        name: `${base}.md`,
+        size: bytes.length,
+        mime: "text/markdown",
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      });
     },
 
     /** The file on disk, for reading; only live files of subjects the user is in. */
