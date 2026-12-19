@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { expandIcs, numberSessions, suggestCourse } from "../src/domain/feeds.ts";
 import { fixture, world } from "./support.ts";
 
@@ -77,6 +77,14 @@ describe("the calendar of a student", () => {
     w = await world(feeds);
   });
   afterAll(() => w.close());
+
+  // Feed imports use a rolling date window. Keep it around the semester in timetable-sample.ics.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-03T10:00:00+01:00") });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it("subscribes a timetable, turns assigned series into sessions and plans tasks as blocks", async () => {
     const alex = await w.user("Alex");
