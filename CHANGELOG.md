@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.3.0](https://github.com/erik1g/study-manager/compare/v0.2.0...v0.3.0) (2026-12-19)
+
+
+### Neu
+
+* **lectures:** let claude delete a transcript when asked ([dac5eaf](https://github.com/erik1g/study-manager/commit/dac5eafa89d6943f113ebd1bd54b7f0cbc3e3dcd))
+* **lectures:** upload transcripts and replace existing ones ([9ebee27](https://github.com/erik1g/study-manager/commit/9ebee27561226702809a762023f20941f486a6c2))
+* **lectures:** upload transcripts and replace existing ones ([10b69c6](https://github.com/erik1g/study-manager/commit/10b69c6c719d264280a3e6ae859907035fb9f985))
+* **mcp:** let claude upload documents into a chosen course and folder ([2bec505](https://github.com/erik1g/study-manager/commit/2bec5053f4e8fe90bfb4455328acee7dd75c9478))
+* **mcp:** let claude upload documents into a chosen course and folder ([24fea45](https://github.com/erik1g/study-manager/commit/24fea45b709fd2f3a589cba73995479e1a0c6b4b))
+* **mcp:** let claude write markdown documents into a course ([c0f4706](https://github.com/erik1g/study-manager/commit/c0f47062fa24479688b6ee4ee95169560ea14cff))
+* **mcp:** let claude write markdown documents into a course ([adb00cd](https://github.com/erik1g/study-manager/commit/adb00cda1cbcf1080949c88153e3a53f7befbb44))
+* **notifications:** install guide and home screen icons for iphone and ipad ([f602d78](https://github.com/erik1g/study-manager/commit/f602d78ab5b9cd7075f6c90fb056a9607d1bbd2d))
+* **notifications:** install guide and home screen icons for iphone and ipad ([f363d0f](https://github.com/erik1g/study-manager/commit/f363d0fda9c0adbc80fc4c29f1d825f554816e67)), closes [#77](https://github.com/erik1g/study-manager/issues/77)
+* **notifications:** reminders for deadlines and tasks in the app ([5b84bc2](https://github.com/erik1g/study-manager/commit/5b84bc2f4ad191b677199f132130442d9b0f0380))
+* **notifications:** reminders for deadlines and tasks in the app ([7fa92f7](https://github.com/erik1g/study-manager/commit/7fa92f795cb10ed9e6d35b296b182075d4072251))
+* **notifications:** web push for reminders on phone and laptop ([6659117](https://github.com/erik1g/study-manager/commit/6659117406eac7be39bcf3f5ca5c422940073482))
+* **notifications:** web push for reminders on phone and laptop ([367bf46](https://github.com/erik1g/study-manager/commit/367bf465ea6cbf65f5d865ca0c45199679781e46)), closes [#76](https://github.com/erik1g/study-manager/issues/76)
+
+
+### Behoben
+
+* **calendar:** connect only to checked addresses when fetching a link ([4cd0112](https://github.com/erik1g/study-manager/commit/4cd011291553e621a38335b532d50daefb9f7298))
+* **calendar:** connect only to checked addresses when fetching a link ([1a20cac](https://github.com/erik1g/study-manager/commit/1a20cac88559df100f574d984e07c062ebc2164a))
+* **calendar:** tighten the address check for subscribed links ([7a8fb15](https://github.com/erik1g/study-manager/commit/7a8fb15fd5965a98ebda9afb65b4748c443c2dbb))
+* **calendar:** tighten the address check for subscribed links ([bbb7cda](https://github.com/erik1g/study-manager/commit/bbb7cdae30d478ff6c1ae377997328a930dda5af))
+
 ## [0.2.0](https://github.com/erik1g/study-manager/compare/v0.1.0...v0.2.0) (2026-11-16)
 
 
