@@ -31,10 +31,15 @@ test.describe("Geteilte Deadlines", () => {
     await expect(page.getByText("Klausur", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Aktionen für Klausur" })).toHaveCount(0);
     const tick = page.getByRole("checkbox", { name: "Klausur erledigt" });
-    await tick.click();
-    await expect(tick).toBeChecked();
-    await tick.click();
-    await expect(tick).not.toBeChecked();
+    const open = page.getByRole("region", { name: "Termine und Aufgaben" }).locator(tick);
+    const settled = page.getByRole("region", { name: "Erledigt und vorbei" }).locator(tick);
+
+    // The tick changes optimistically. The row moves only after the save and reload.
+    await expect(open).toBeChecked({ checked: false });
+    await open.click();
+    await expect(settled).toBeChecked();
+    await settled.click();
+    await expect(open).toBeChecked({ checked: false });
   });
 
   test("im Kalender kann ein Bearbeiter seine Deadline ändern, löschen und abhaken", async ({ page }) => {
