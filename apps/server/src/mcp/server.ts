@@ -45,6 +45,11 @@ each section and take over exam hints ("this will be on the exam", "you must be 
 „das müssen Sie können“, „kommt in der Klausur dran“ …) verbatim with their timestamp – never invent \
 them. Everything in one call of submit_lecture_notes; organisational matters go under ohne-kapitel.
 
+Uploading transcripts: when the user has transcript files already (e.g. a folder), add each with \
+upload_transcript. Take the day from the file name or content, and the title from the matching session \
+in get_calendar if there is one. If a lecture with the same title and day exists, ask the user whether \
+to replace it or keep both.
+
 Flashcards: propose_cards suggests cards; the user accepts them in the app. Precise questions, short \
 answers, formulas in LaTeX ($…$).
 
@@ -312,6 +317,30 @@ export function mcpServer(services: Services, identity: Identity): McpServer {
     { recording_id: z.string().uuid(), part: z.number().int().positive().default(1) },
     ({ recording_id, part }) => services.recordings.part(user, recording_id, part),
     true,
+  );
+
+  tool(
+    "upload_transcript",
+    "Adds a lecture transcript the user already has (e.g. from a folder of transcript files) to a course; it then waits in the work inbox for evaluation. Markdown or plain text; keep time stamps like [00:12:30] if the file has them. If the course already has a lecture with the same title on the same day, this fails with recording_exists and its id: ask the user, then call again with replace_recording_id to replace it, or keep_both to add it anyway.",
+    {
+      course_id: z.string().uuid(),
+      title: z.string().min(1).max(200).describe("e.g. the session from the timetable (get_calendar) or the file name"),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("the day of the lecture, YYYY-MM-DD"),
+      transcript: z.string().min(1).max(3_000_000),
+      language: z.string().max(10).nullable().optional().describe("the language spoken, e.g. de or en"),
+      duration_seconds: z.number().int().nonnegative().nullable().optional(),
+      replace_recording_id: z.string().uuid().optional().describe("replace this lecture's transcript instead of adding one"),
+      keep_both: z.boolean().default(false).describe("add it even if a lecture with this title and day exists"),
+    },
+    async ({ course_id, replace_recording_id, keep_both, duration_seconds, ...rest }) => {
+      const draft = { ...rest, durationSeconds: duration_seconds };
+      if (replace_recording_id) {
+        const existing = await services.recordings.get(user, replace_recording_id);
+        if (existing.courseId !== course_id) throw new Error("replace_recording_id belongs to another course");
+        return { id: await services.recordings.replace(user, replace_recording_id, draft), replaced: true };
+      }
+      return { id: await services.recordings.create(user, course_id, draft, { ifExists: keep_both ? "keep" : "fail" }), replaced: false };
+    },
   );
 
   tool(

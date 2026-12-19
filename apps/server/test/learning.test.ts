@@ -97,6 +97,27 @@ describe("lectures", () => {
     expect((await w.services.inbox.items(alex)).some((i) => i.id === id)).toBe(false);
     expect((await w.services.recordings.list(alex, course.id))[0]!.analysedBy).toBe("Alex");
   });
+
+  it("can be replaced by a better transcript, which waits for Claude again", async () => {
+    const { alex, lena, tom, course } = await subject();
+    const id = await w.services.recordings.create(lena, course.id, { title: "VO · Sitzung 3", date: "2026-10-26", transcript: "alt" });
+    await w.services.recordings.analyse(alex, id, []);
+    // The same lecture again is noticed, whatever the case of the title.
+    expect(await w.services.recordings.existing(tom, course.id, "vo · sitzung 3", "2026-10-26")).toBe(id);
+    expect(await w.services.recordings.existing(tom, course.id, "VO · Sitzung 3", "2026-10-27")).toBeNull();
+    await expect(w.services.recordings.create(lena, course.id, { title: "VO · Sitzung 3", date: "2026-10-26", transcript: "neu" }, { ifExists: "fail" })).rejects.toMatchObject({
+      code: "recording_exists",
+    });
+
+    await expect(w.services.recordings.replace(tom, id, { title: "x", date: "2026-10-26", transcript: "x" })).rejects.toMatchObject({ code: "role_too_low" });
+    await w.services.recordings.replace(lena, id, { title: "VO · Sitzung 3", date: "2026-10-26", transcript: "neu", durationSeconds: 5400 });
+    const [row] = await w.services.recordings.list(tom, course.id);
+    expect(row).toMatchObject({ id, durationSeconds: 5400, analysedAt: null, length: 3 });
+    expect((await w.services.inbox.items(alex)).some((i) => i.kind === "lecture" && i.id === id)).toBe(true);
+    // Keeping both on purpose still works.
+    await w.services.recordings.create(lena, course.id, { title: "VO · Sitzung 3", date: "2026-10-26", transcript: "zweite" }, { ifExists: "keep" });
+    expect(await w.services.recordings.list(tom, course.id)).toHaveLength(2);
+  });
 });
 
 describe("flashcards", () => {
@@ -208,6 +229,37 @@ describe("Claude working through the inbox", () => {
     expect(await call("work_inbox")).toEqual([]);
     const notes = await call("get_notes", { course_id: course.id });
     expect(notes.shared).toContain("⚠️ „Merken Sie sich das für die Prüfung.“ → 1 Einführung");
+  });
+
+  it("uploads transcripts the user has already, and asks before adding the same lecture twice", async () => {
+    const { alex, lena, tom, course } = await subject();
+    const connect = async (userId: string) => {
+      const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+      await mcpServer(w.services, w.identity(userId)).connect(serverSide);
+      const client = new Client({ name: "test", version: "1" });
+      await client.connect(clientSide);
+      return async (name: string, args: Record<string, unknown> = {}) => {
+        const result = (await client.callTool({ name, arguments: args })) as { content: { text: string }[]; isError?: boolean };
+        if (result.isError) throw new Error(result.content[0]!.text);
+        return JSON.parse(result.content[0]!.text);
+      };
+    };
+    const call = await connect(lena);
+    const lecture = { course_id: course.id, title: "VO · Sitzung 2", date: "2026-10-19", transcript: "**[00:00:05]** Guten Morgen.", language: "de" };
+    const first = await call("upload_transcript", lecture);
+    expect(first).toMatchObject({ replaced: false });
+    expect((await call("work_inbox")).map((i: { id: string }) => i.id)).toContain(first.id);
+
+    await expect(call("upload_transcript", { ...lecture, transcript: "neu" })).rejects.toThrow(`recording_exists`);
+    expect(await call("upload_transcript", { ...lecture, transcript: "**[00:00:05]** Guten Morgen, besser.", replace_recording_id: first.id })).toEqual({ id: first.id, replaced: true });
+    expect((await call("read_transcript", { recording_id: first.id })).text).toContain("besser");
+    await call("upload_transcript", { ...lecture, keep_both: true });
+    expect(await call("list_recordings", { course_id: course.id })).toHaveLength(2);
+
+    // Readers may not upload, and a lecture of another course cannot be replaced from here.
+    await expect((await connect(tom))("upload_transcript", lecture)).rejects.toThrow("role_too_low");
+    const other = await w.services.courses.create(alex, { title: "Andere", semester: "WiSe26-27" });
+    await expect((await connect(alex))("upload_transcript", { ...lecture, course_id: other.id, replace_recording_id: first.id })).rejects.toThrow("another course");
   });
 });
 

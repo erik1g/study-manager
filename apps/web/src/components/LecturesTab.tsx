@@ -21,15 +21,20 @@ import {
   type Phase,
   type Rating,
 } from "../lib/transcribe";
-import { Button, Card, Chip, EmptyState, FileDrop, FileTile, List, ListRow, Notice, ProgressBar, SectionHeader, Select, TextField } from "@study/ui";
+import { Button, Card, Chip, EmptyState, FileDrop, FileTile, List, ListRow, Notice, ProgressBar, SectionHeader, Select, TextField, toast } from "@study/ui";
+import { dayOf, sameLecture, sessionOn, sessionTitle, type Draft } from "../lib/lectures";
+import { dayInName } from "../lib/transcribe";
 import { Person } from "./Avatar";
+import { UploadPanel } from "./UploadTranscripts";
 import { ConfirmDialog } from "./Dialog";
 import { Rich } from "./Rich";
 
 export function LecturesTab({ course }: { course: Course }) {
   const [params, setParams] = useSearchParams();
   const [recordings, setRecordings] = useState<Recording[] | null>(null);
-  const [transcribing, setTranscribing] = useState(false);
+  const [mode, setMode] = useState<"transcribe" | "upload" | null>(null);
+  const transcribing = mode !== null;
+  const setTranscribing = (on: boolean) => setMode(on ? "transcribe" : null);
   const [error, setError] = useState<string | null>(null);
   const canEdit = atLeast(course.role, "editor");
   const selected = params.get("aufnahme");
@@ -58,13 +63,30 @@ export function LecturesTab({ course }: { course: Course }) {
           canEdit &&
           !transcribing &&
           !!recordings?.length && (
-            <Button variant="primary" icon="mic" onClick={() => setTranscribing(true)}>
-              {t.lectures.transcribe}
-            </Button>
+            <>
+              <Button icon="upload" onClick={() => setMode("upload")}>
+                {t.lectures.upload}
+              </Button>
+              <Button variant="primary" icon="mic" onClick={() => setTranscribing(true)}>
+                {t.lectures.transcribe}
+              </Button>
+            </>
           )
         }
       />
-      {transcribing && (
+      {mode === "upload" && (
+        <UploadPanel
+          course={course}
+          recordings={recordings ?? []}
+          onClose={() => setMode(null)}
+          onDone={async (count) => {
+            setMode(null);
+            toast(t.lectures.uploaded(count), "success");
+            await load();
+          }}
+        />
+      )}
+      {mode === "transcribe" && (
         <TranscribePanel
           course={course}
           onClose={() => setTranscribing(false)}
@@ -79,7 +101,18 @@ export function LecturesTab({ course }: { course: Course }) {
         <EmptyState
           illustration="kalender"
           title={t.lectures.emptyTitle}
-          actions={canEdit && <Button variant="primary" icon="mic" onClick={() => setTranscribing(true)}>{t.lectures.transcribe}</Button>}
+          actions={
+            canEdit && (
+              <>
+                <Button variant="primary" icon="mic" onClick={() => setTranscribing(true)}>
+                  {t.lectures.transcribe}
+                </Button>
+                <Button icon="upload" onClick={() => setMode("upload")}>
+                  {t.lectures.upload}
+                </Button>
+              </>
+            )
+          }
         >
           {t.lectures.emptyText}
         </EmptyState>
@@ -184,12 +217,42 @@ function TranscribePanel({ course, onClose, onDone }: { course: Course; onClose:
   const [sessions, setSessions] = useState<Session[]>([]);
   const [phase, setPhase] = useState<{ phase: Phase; fraction: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sessionId, setSessionId] = useState("");
+  const [guessed, setGuessed] = useState(false);
+  /** A finished transcript whose lecture exists already: replace it or keep both. */
+  const [pending, setPending] = useState<{ draft: Draft; existing: Recording } | null>(null);
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => {
     api.sessions(course.id).then((all) => setSessions(all.filter((s) => !s.cancelled && new Date(s.start) <= new Date())), () => {});
     void checkBrowser().then((check) => setRating(rate(check)));
   }, [course.id]);
+
+  const pickSession = (session: Session | null) => {
+    setSessionId(session?.id ?? "");
+    if (!session) return;
+    setTitle(sessionTitle(session));
+    setDate(dayOf(session.start));
+  };
+
+  // A new file: the session of the day it was recorded (from its name, else when it was saved).
+  // Only when the file changes, so that a title typed meanwhile is never overwritten.
+  const choose = (next: File | null) => {
+    setFile(next);
+    if (!next) return;
+    const day = dayInName(next.name) ?? dayOf(next.lastModified);
+    const session = sessionOn(sessions, day);
+    setGuessed(!!session);
+    if (session) pickSession(session);
+    else setDate(day);
+  };
+
+  const save = async (draft: Draft, existing: Recording | null) => {
+    progressUpload();
+    const id = existing ? (await api.replaceRecording(existing.id, draft)).id : (await api.createRecording(course.id, draft)).id;
+    onDone(id);
+  };
+  const progressUpload = () => setPhase({ phase: "uploading", fraction: 0 });
 
   async function start(event?: FormEvent) {
     event?.preventDefault();
@@ -211,8 +274,15 @@ function TranscribePanel({ course, onClose, onDone }: { course: Course; onClose:
       progress("uploading", 0);
       const name = title.trim() || file.name.replace(/\.[^.]+$/, "");
       const markdown = toMarkdown(name, course, date, lang, duration, segments);
-      const { id } = await api.createRecording(course.id, { title: name, date, language: lang, durationSeconds: duration, transcript: markdown });
-      onDone(id);
+      const draft = { title: name, date, language: lang, durationSeconds: duration, transcript: markdown };
+      const existing = sameLecture(await api.recordings(course.id), name, date);
+      if (existing) {
+        // Hours of work: never thrown away, the member decides.
+        setPhase(null);
+        setPending({ draft, existing });
+        return;
+      }
+      await save(draft, null);
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
       // A broken download of the model reads as a bare "Failed to fetch".
@@ -237,24 +307,23 @@ function TranscribePanel({ course, onClose, onDone }: { course: Course; onClose:
           )}
         </Card>
       ) : (
-        <FileDrop label={t.lectures.file} hint={t.lectures.fileHint} accept="audio/*,video/*" multiple={false} disabled={busy} onFiles={(files) => setFile(files[0] ?? null)} />
+        <FileDrop label={t.lectures.file} hint={t.lectures.fileHint} accept="audio/*,video/*" multiple={false} disabled={busy} onFiles={(files) => choose(files[0] ?? null)} />
       )}
       {sessions.length > 0 && (
         <Select
           label={t.lectures.session}
+          hint={guessed && sessionId ? t.lectures.sessionGuessed : undefined}
           disabled={busy}
-          defaultValue=""
+          value={sessionId}
           onChange={(e) => {
-            const session = sessions.find((s) => s.id === e.target.value);
-            if (!session) return;
-            setTitle(`${session.title.split(",")[0]}${session.number ? ` · Sitzung ${session.number}` : ""}`);
-            setDate(new Date(session.start).toLocaleDateString("sv-SE"));
+            setGuessed(false);
+            pickSession(sessions.find((s) => s.id === e.target.value) ?? null);
           }}
         >
           <option value="">–</option>
           {[...sessions].reverse().map((s) => (
             <option key={s.id} value={s.id}>
-              {formatDate(s.start)} · {s.title}
+              {formatDate(s.start)} · {sessionTitle(s)}
             </option>
           ))}
         </Select>
@@ -279,6 +348,19 @@ function TranscribePanel({ course, onClose, onDone }: { course: Course; onClose:
         </div>
       )}
       {error && <Notice tone="danger">{error}</Notice>}
+      {pending && (
+        <Notice tone="warning" title={t.lectures.existsTitle}>
+          <p>{t.lectures.existsText(pending.existing.title, formatDate(pending.existing.date))}</p>
+          <div className="push-hint-actions">
+            <Button size="sm" variant="primary" onClick={() => void save(pending.draft, pending.existing).catch((e) => setError(errorMessage(e)))}>
+              {t.lectures.replace}
+            </Button>
+            <Button size="sm" onClick={() => void save(pending.draft, null).catch((e) => setError(errorMessage(e)))}>
+              {t.lectures.keepBoth}
+            </Button>
+          </div>
+        </Notice>
+      )}
       <div className="form-actions">
         <Button
           onClick={() => {
@@ -288,7 +370,7 @@ function TranscribePanel({ course, onClose, onDone }: { course: Course; onClose:
         >
           {busy ? t.lectures.cancel : t.common.cancel}
         </Button>
-        {!busy && (
+        {!busy && !pending && (
           <Button type="submit" variant="primary" icon="play" disabled={!file || missingKey}>
             {t.lectures.start}
           </Button>

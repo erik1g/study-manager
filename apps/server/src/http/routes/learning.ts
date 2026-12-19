@@ -94,6 +94,7 @@ export const learningRoutes =
       await r.rename(who(request).userId, request.params.id, change);
       return { ok: true };
     });
+    app.put<WithId>("/api/recordings/:id", async (request) => ({ id: await r.replace(who(request).userId, request.params.id, request.body as never) }));
     app.delete<WithId>("/api/recordings/:id", async (request) => {
       await r.remove(who(request).userId, request.params.id);
       return { ok: true };
