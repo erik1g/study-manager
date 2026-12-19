@@ -56,13 +56,14 @@ export function toMarkdown(
   course: { title: string; locale: Locale },
   day: string,
   language: string | null,
-  duration: number,
+  duration: number | null,
   segments: Segment[],
 ): string {
   const words = HEADER[course.locale];
   const languageName = language ? (words.languages[language] ?? language) : words.auto;
   const date = new Date(`${day}T00:00:00`).toLocaleDateString(words.intl, { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
-  let text = `# ${title}\n\n${course.title} · ${date} · ${words.duration} ${timestamp(duration)} · ${words.language}: ${languageName}\n\n${words.note}\n`;
+  const length = duration != null ? ` · ${words.duration} ${timestamp(duration)}` : "";
+  let text = `# ${title}\n\n${course.title} · ${date}${length} · ${words.language}: ${languageName}\n\n${words.note}\n`;
   let paragraphStart: number | null = null;
   for (const segment of segments) {
     const words = segment.text.trim();
@@ -77,6 +78,61 @@ export function toMarkdown(
     text += words;
   }
   return `${text.replace(/\n\*\*\[/g, "\n\n**[")}\n`;
+}
+
+/** Transcript files people bring along: Markdown, plain text and subtitles. */
+export const TRANSCRIPT_FILES = ".md,.markdown,.txt,.vtt,.srt";
+
+const clock = (text: string) => {
+  const [h, m, s] = text.replace(",", ".").split(":").map(Number);
+  return (h ?? 0) * 3600 + (m ?? 0) * 60 + (s ?? 0);
+};
+
+/** The cues of WebVTT or SRT subtitles, or null when the text is no subtitle file. */
+export function parseSubtitles(text: string): Segment[] | null {
+  const cue = /(\d{1,2}:\d{2}:\d{2}[.,]\d{1,3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[.,]\d{1,3})[^\n]*\n([\s\S]*?)(?=\n\s*\n|$)/g;
+  const segments: Segment[] = [];
+  for (const match of text.replace(/\r\n/g, "\n").matchAll(cue)) {
+    const words = match[3]!
+      .replace(/<[^>]+>/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (words) segments.push({ start: clock(match[1]!), end: clock(match[2]!), text: words });
+  }
+  return segments.length > 0 ? segments : null;
+}
+
+/** The day in a file name such as "2026-10-19 VO.md" or "VO 19.10.2026.txt". */
+export function dayInName(name: string): string | null {
+  const iso = /(\d{4})-(\d{2})-(\d{2})/.exec(name);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const german = /(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(name);
+  return german ? `${german[3]}-${german[2]!.padStart(2, "0")}-${german[1]!.padStart(2, "0")}` : null;
+}
+
+/** A file name without its ending and the day in it, as a title. */
+export function titleFromName(name: string): string {
+  return name
+    .replace(/\.[^.]+$/, "")
+    .replace(/(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.(\d{1,2})\.(\d{4})/, "")
+    .replace(/^[\s_\-–·]+|[\s_\-–·]+$/g, "")
+    .trim();
+}
+
+/**
+ * A transcript file as the Markdown Study Manager keeps: subtitles become
+ * paragraphs with time stamps, a Markdown or text file stays as it is and
+ * only gets the header if it has none.
+ */
+export function transcriptFromFile(text: string, title: string, course: { title: string; locale: Locale }, day: string, language: string | null) {
+  const subtitles = parseSubtitles(text);
+  if (subtitles) {
+    const duration = Math.round(subtitles[subtitles.length - 1]!.end);
+    return { markdown: toMarkdown(title, course, day, language, duration, subtitles), durationSeconds: duration };
+  }
+  const body = text.replace(/\r\n/g, "\n").trim();
+  const markdown = /^# /.test(body) ? `${body}\n` : `${toMarkdown(title, course, day, language, null, [])}\n${body}\n`;
+  return { markdown, durationSeconds: null };
 }
 
 /** The sound of an audio or video file, as 16 kHz mono samples. */

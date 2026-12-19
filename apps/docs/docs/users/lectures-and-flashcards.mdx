@@ -14,6 +14,20 @@ In the **Lectures** tab you record a lecture and have it **transcribed**. That h
 
 The **language** of the recording is preselected from the course's language; change it if the lecture is held in another one, or choose *automatic*. The header of the transcript (course, date, duration, language) is written in the course's language.
 
+If you subscribed to your timetable, Study Manager picks the **session** of the day the recording was made (from the file name, otherwise from when the file was saved) and names the lecture after it, e.g. "Regelungstechnik VO · Session 3". Check it before you start, and choose another session if it was a different one.
+
+Transcription in the browser works best in **Chrome or Edge on a laptop**. Safari can fail at reading some audio formats or at storing the model of about 1 GB; if it does, use Chrome or a key for a transcription service.
+
+### Transcripts you already have
+
+With **Upload transcript** you add transcripts you made elsewhere: one file per lecture, as Markdown, plain text or subtitles (`.vtt`, `.srt`). You can choose several files at once, for example a whole folder. The day is taken from the file name if it is in it (`2026-10-19 …` or `… 19.10.2026`), the title from the session of that day in your timetable; you can change both before uploading. Your Claude can do the same for you: ask it to upload the transcripts in a folder to a course.
+
+### The same lecture twice
+
+If the course already has a lecture with the **same title on the same day**, Study Manager asks whether to **replace** it or **keep both** (when uploading several files, also **skip**). A replaced transcript waits for Claude's evaluation again. Like adding and deleting transcripts, this is for owners and editors of the course.
+
+To **delete** a transcript, open it and choose **Delete**. Only you do this, by hand: your Claude can add and replace transcripts, but not delete them. A deleted transcript is gone for all members; what its evaluation added to the notes stays.
+
 The evaluation (key points per chapter, exam hints such as "this will be on the exam" with a timestamp) is done by **your Claude**: the work inbox lists what is waiting for evaluation. See [Connect Claude](/users/connect-claude).
 
 ## Flashcards
