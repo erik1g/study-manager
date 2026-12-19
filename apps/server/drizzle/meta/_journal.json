@@ -64,6 +64,20 @@
       "when": 1794687975505,
       "tag": "0008_search_simple",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796634899453,
+      "tag": "0009_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796637981451,
+      "tag": "0010_web_push",
+      "breakpoints": true
     }
   ]
 }

@@ -17,6 +17,8 @@ export interface CourseView {
   moduleId: string | null;
   role: CourseRole;
   color: string | null;
+  /** Whether the subject's deadlines remind this member. */
+  reminders: boolean;
   memberCount: number;
   /** The language of what is written into the course. */
   locale: Locale;
@@ -46,6 +48,7 @@ export function coursesOf(db: Db) {
         locale: courses.locale,
         role: courseMembers.role,
         color: courseMembers.color,
+        reminders: courseMembers.reminders,
         memberCount: sql<number>`(select count(*)::int from ${courseMembers} m where m.course_id = ${courses.id})`,
       })
       .from(courseMembers)

@@ -25,6 +25,7 @@ import {
 } from "@study/ui";
 import { Avatar } from "../components/Avatar";
 import { CopyField, ConfirmDialog, Dialog } from "../components/Dialog";
+import { ReminderSettings } from "../components/ReminderSettings";
 import { TranscriptionSettings } from "../components/TranscriptionSettings";
 import { ProgramsView } from "./ProgramsView";
 import { LANGUAGE_NAMES, LOCALES, type Locale, locale, switchLocale, t, errorMessage, formatDate, formatDateTime, today } from "../i18n";
@@ -40,6 +41,7 @@ const PAGES: { path: string; label: string; icon: IconName }[] = [
   { path: "sicherheit", label: t.settings.security, icon: "lock" },
   { path: "studiengang", label: t.settings.programs, icon: "book" },
   { path: "kalender", label: t.settings.calendarPage, icon: "calendar" },
+  { path: "erinnerungen", label: t.reminders.page, icon: "bell" },
   { path: "transkription", label: t.settings.transcription, icon: "mic" },
   { path: "claude", label: t.settings.claude, icon: "claude" },
 ];
@@ -117,6 +119,7 @@ export function SettingsView() {
                 }
               />
               <Route path="studiengang/*" element={<ProgramsView />} />
+              <Route path="erinnerungen" element={<ReminderSettings />} />
               <Route path="transkription" element={<TranscriptionSettings />} />
               <Route path="claude" element={<Claude />} />
               <Route path="*" element={<Navigate to="/einstellungen/profil" replace />} />

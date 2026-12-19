@@ -87,7 +87,20 @@ export function CourseView() {
     setParams(next, { replace: true });
   }, [params, setParams]);
 
+  const { reloadCourses } = useSession();
   const load = useCallback(() => api.course(id!).then(setCourse, (e) => setError(errorMessage(e))), [id]);
+  /** Each member turns the course's reminders on or off for themselves. */
+  const switchReminders = async (on: boolean) => {
+    if (!course) return;
+    try {
+      await api.setCourseReminders(course.id, on);
+      setCourse({ ...course, reminders: on });
+      toast(on ? t.reminders.courseOnToast(course.title) : t.reminders.courseOffToast(course.title), "success");
+      await reloadCourses();
+    } catch (e) {
+      toast(errorMessage(e), "danger");
+    }
+  };
   useEffect(() => {
     void load();
     void api.members(id!).then(setMembers, () => {});
@@ -166,6 +179,16 @@ export function CourseView() {
                 {TAB_LABEL[value]}
               </MenuItem>
             ))}
+            <MenuSeparator />
+            <MenuItem
+              icon="bell"
+              onSelect={() => {
+                setMenu(null);
+                void switchReminders(!course.reminders);
+              }}
+            >
+              {course.reminders ? t.reminders.courseOff : t.reminders.courseOn}
+            </MenuItem>
           </ContextMenu>
         )}
       </div>

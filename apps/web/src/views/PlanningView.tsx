@@ -2,7 +2,7 @@
 // blocks, which are moved and stretched by dragging. Unplanned tasks wait in
 // the inbox beside it and are dragged into free time.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import FullCalendar from "@fullcalendar/react";
 import type { DatesSetArg, EventClickArg, EventDropArg, EventInput } from "@fullcalendar/core";
 import deLocale from "@fullcalendar/core/locales/de";
@@ -86,6 +86,12 @@ export function PlanningView() {
     setViewType(target);
     calendar.current?.getApi().changeView(target);
   }, [narrow]);
+  // A link such as a reminder can open the calendar at a day: /planung?datum=2027-02-15.
+  const [params] = useSearchParams();
+  const jumpTo = params.get("datum");
+  useEffect(() => {
+    if (jumpTo && /^\d{4}-\d{2}-\d{2}$/.test(jumpTo)) calendar.current?.getApi().gotoDate(jumpTo);
+  }, [jumpTo]);
 
   // Unplanned tasks can be dragged into the calendar.
   useEffect(() => {

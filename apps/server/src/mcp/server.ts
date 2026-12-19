@@ -7,11 +7,16 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { MODULE_BATCH, moduleSchema } from "@study/shared";
+import { FILE_FOLDERS, MODULE_BATCH, moduleSchema } from "@study/shared";
 import type { Identity } from "../auth/identity.ts";
 import { AppError } from "../domain/errors.ts";
+import { LINK_MINUTES } from "../domain/uploadLinks.ts";
+import { MARKDOWN_MAX_BYTES } from "../domain/files.ts";
 import type { Services } from "../services.ts";
 import { pdfText } from "../text/pdf.ts";
+
+/** What belongs in which document folder, for Claude. */
+const FOLDER_GUIDE = "skripte: lecture scripts and slides; uebungen: exercise sheets and their solutions; altklausuren: past exams; sonstiges: everything else";
 
 const INSTRUCTIONS = `Study Manager: the user's study cloud. Courses (shared with fellow students, with roles), \
 documents (scripts, exercises, past exams), shared deadlines, private tasks with time planning, \
@@ -45,10 +50,17 @@ each section and take over exam hints ("this will be on the exam", "you must be 
 „das müssen Sie können“, „kommt in der Klausur dran“ …) verbatim with their timestamp – never invent \
 them. Everything in one call of submit_lecture_notes; organisational matters go under ohne-kapitel.
 
+Uploading transcripts: when the user has transcript files already (e.g. a folder), add each with \
+upload_transcript. Take the day from the file name or content, and the title from the matching session \
+in get_calendar if there is one. If a lecture with the same title and day exists, ask the user whether \
+to replace it or keep both.
+
 Flashcards: propose_cards suggests cards; the user accepts them in the app. Precise questions, short \
 answers, formulas in LaTeX ($…$).
 
-Searching: search_course finds passages in a course's documents by meaning and wording, with the page.`;
+Searching: search_course finds passages in a course's documents by meaning and wording, with the page.
+
+Uploading documents: for each file call prepare_upload with the course and the right folder (${FOLDER_GUIDE}), then send the file to the link. Ask when the course or folder is unclear; never guess the course. Scripts land in the work inbox for an outline. You cannot delete or overwrite documents; that the user does in the app.`;
 
 const json = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] });
 
@@ -167,6 +179,41 @@ export function mcpServer(services: Services, identity: Identity): McpServer {
       throw new AppError(400, "unreadable_type", `${file.mime} cannot be read as text.`);
     },
     true,
+  );
+
+  tool(
+    "prepare_upload",
+    `Gets a one-time link for uploading ONE file into a course's documents, for all members. Course and folder are required: choose the folder from what the file is (${FOLDER_GUIDE}); if unsure, ask the user. Then send the file yourself within ${LINK_MINUTES} minutes as multipart form data, e.g. curl -sS -F "file=@<path>" "<upload_url>". The link works once and fixes course, folder and name; one link per file. An existing file is never overwritten: the same name gets "(2)". Tell the user where each file landed. The link is a permission: never show it to anyone else or put it anywhere. In Claude.ai or Claude Desktop, where you cannot read the user's files, let the user upload in the app instead.`,
+    {
+      course_id: z.string().uuid(),
+      folder: z.enum(FILE_FOLDERS),
+      file_name: z.string().min(1).max(180).describe('the name it should have, with extension, e.g. "Übung 3.pdf"'),
+    },
+    async ({ course_id, folder, file_name }) => {
+      const link = await services.uploadLinks.create(user, course_id, folder, file_name);
+      return {
+        upload_url: `${services.siteUrl}/api/files/upload/${link.token}`,
+        name: link.name,
+        folder: link.folder,
+        expires_at: link.expiresAt,
+      };
+    },
+  );
+
+  tool(
+    "create_document",
+    `Writes a Markdown document into a course's documents, for all members (e.g. a summary, a formula sheet, solutions the user worked out). Write it in the course's language; formulas in LaTeX ($…$). The name gets ".md"; if the folder has that name already, the new document is called "name (2).md" and nothing is overwritten. Folders: ${FILE_FOLDERS.join(", ")} (default sonstiges; use skripte only for actual lecture scripts, since those wait in the work inbox for an outline). At most ${MARKDOWN_MAX_BYTES / 1_000_000} MB.`,
+    {
+      course_id: z.string().uuid(),
+      name: z.string().min(1).max(180).describe('e.g. "Zusammenfassung Kapitel 3"'),
+      markdown: z.string().min(1),
+      folder: z.enum(FILE_FOLDERS).default("sonstiges"),
+    },
+    async ({ course_id, name, markdown, folder }) => {
+      const file = await services.files.writeMarkdown(user, course_id, folder, name, markdown);
+      services.indexLater(file.id);
+      return { id: file.id, name: file.name, folder: file.folder, link: `/fach/${course_id}?tab=dokumente` };
+    },
   );
 
   // --- Planning -----------------------------------------------------------
@@ -312,6 +359,30 @@ export function mcpServer(services: Services, identity: Identity): McpServer {
     { recording_id: z.string().uuid(), part: z.number().int().positive().default(1) },
     ({ recording_id, part }) => services.recordings.part(user, recording_id, part),
     true,
+  );
+
+  tool(
+    "upload_transcript",
+    "Adds a lecture transcript the user already has (e.g. from a folder of transcript files) to a course; it then waits in the work inbox for evaluation. Markdown or plain text; keep time stamps like [00:12:30] if the file has them. If the course already has a lecture with the same title on the same day, this fails with recording_exists and its id: ask the user, then call again with replace_recording_id to replace it, or keep_both to add it anyway.",
+    {
+      course_id: z.string().uuid(),
+      title: z.string().min(1).max(200).describe("e.g. the session from the timetable (get_calendar) or the file name"),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("the day of the lecture, YYYY-MM-DD"),
+      transcript: z.string().min(1).max(3_000_000),
+      language: z.string().max(10).nullable().optional().describe("the language spoken, e.g. de or en"),
+      duration_seconds: z.number().int().nonnegative().nullable().optional(),
+      replace_recording_id: z.string().uuid().optional().describe("replace this lecture's transcript instead of adding one"),
+      keep_both: z.boolean().default(false).describe("add it even if a lecture with this title and day exists"),
+    },
+    async ({ course_id, replace_recording_id, keep_both, duration_seconds, ...rest }) => {
+      const draft = { ...rest, durationSeconds: duration_seconds };
+      if (replace_recording_id) {
+        const existing = await services.recordings.get(user, replace_recording_id);
+        if (existing.courseId !== course_id) throw new Error("replace_recording_id belongs to another course");
+        return { id: await services.recordings.replace(user, replace_recording_id, draft), replaced: true };
+      }
+      return { id: await services.recordings.create(user, course_id, draft, { ifExists: keep_both ? "keep" : "fail" }), replaced: false };
+    },
   );
 
   tool(

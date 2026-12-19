@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Button, EmptyState } from "@study/ui";
 import { t } from "./i18n";
-import { Navigate, Route, Routes, useLocation } from "react-router";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { CommandPalette } from "./components/CommandPalette";
 import { AppSidebar, AppTabBar, PhoneBar } from "./components/Sidebar";
 import { PageSkeleton } from "./components/Skeleton";
 import { Toasts } from "./components/Toasts";
+import { listenToServiceWorker } from "./lib/push";
 import { SessionProvider, useSession } from "./lib/session";
 import { ConsentView } from "./views/ConsentView";
 import { JoinView } from "./views/JoinView";
@@ -76,6 +77,9 @@ function SessionProblem() {
 function SignedIn() {
   const { session, me } = useSession();
   const location = useLocation();
+  const navigate = useNavigate();
+  // A tapped notification moves the open app to where it leads.
+  useEffect(() => listenToServiceWorker((url) => navigate(url)), [navigate]);
   if (!session) {
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/anmelden?weiter=${next}`} replace />;

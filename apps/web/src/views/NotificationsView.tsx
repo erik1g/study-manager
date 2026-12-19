@@ -1,11 +1,36 @@
-// Invitations into subjects, answered right here, and what became of the
-// invitations one sent.
+// Reminders of deadlines and tasks, invitations into subjects, answered right
+// here, and what became of the invitations one sent.
 import { useCallback, useEffect, useState } from "react";
-import { Button, Card, Chip, EmptyState, LinkButton, List, ListRow, Notice, SectionHeader, toast } from "@study/ui";
+import { Button, Card, Chip, EmptyState, Icon, LinkButton, List, ListRow, Notice, SectionHeader, toast } from "@study/ui";
 import { Link } from "react-router";
 import { Avatar } from "../components/Avatar";
-import { t, errorMessage, formatDateTime } from "../i18n";
+import { t, daysUntil, errorMessage, formatDate, formatDateTime, formatTime } from "../i18n";
 import { api, type AppNotification } from "../lib/api";
+
+const isReminder = (item: AppNotification) => item.kind === "deadline_reminder" || item.kind === "task_reminder";
+
+const localDay = (date: Date) => date.toLocaleDateString("sv-SE");
+
+/** When the item is due, e.g. "today at 10:00" or "on Mon, 15/02/2027". */
+function dueWhen(at: string, allDay: boolean): string {
+  const date = new Date(at);
+  const day = localDay(date);
+  const until = daysUntil(day);
+  const dayWord = until === 0 ? t.notifications.dueToday : until === 1 ? t.notifications.dueTomorrow : t.notifications.dueOn(formatDate(day));
+  return allDay ? dayWord : t.notifications.dueAt(dayWord, t.time.clock(formatTime(date)));
+}
+
+function reminderTitle(item: AppNotification): string {
+  const title = item.data.title ?? "";
+  const when = item.data.at ? dueWhen(item.data.at, !!item.data.allDay) : "";
+  return item.kind === "deadline_reminder" ? t.notifications.deadlineDue(title, when) : t.notifications.taskStarts(title, when);
+}
+
+/** A course's deadline or task opens the course, anything else planning at its day. */
+function reminderLink(item: AppNotification): string {
+  if (item.courseId) return `/fach/${item.courseId}`;
+  return item.data.at ? `/planung?datum=${localDay(new Date(item.data.at))}` : "/planung";
+}
 import { emitChanged } from "../lib/events";
 import { useSession } from "../lib/session";
 
@@ -66,6 +91,26 @@ export function NotificationsView() {
         <Card padding="sm">
           <List aria-label={t.notifications.title}>
             {items.map((item) => {
+              if (isReminder(item)) {
+                const link = reminderLink(item);
+                return (
+                  <ListRow
+                    key={item.id}
+                    leading={
+                      <span className="notification-icon" aria-hidden="true">
+                        <Icon name={item.kind === "deadline_reminder" ? "calendar" : "clock"} size={22} />
+                      </span>
+                    }
+                    title={reminderTitle(item)}
+                    meta={[item.courseTitle, formatDateTime(item.createdAt)].filter(Boolean).join(" · ")}
+                    trailing={
+                      <LinkButton as={Link} to={link} size="sm" variant="ghost" iconEnd="arrow-right">
+                        {link.startsWith("/planung") ? t.notifications.openPlanning : t.notifications.open}
+                      </LinkButton>
+                    }
+                  />
+                );
+              }
               const open = item.kind === "course_invitation" && item.data.status === "open";
               return (
                 <ListRow

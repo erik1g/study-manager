@@ -49,6 +49,19 @@ The development builds (`edge`, `sha-…`) are **not signed**; use fixed version
 - If you want to separate the network cleanly, you can restrict the containers so that they reach the internet (search model, calendar feeds) but **not your home network**. That is optional and depends on your firewall (e.g. rules in the `DOCKER-USER` chain of `iptables`).
 - The database studio only exists in development (`infra/compose/dev.yml`); do not run it publicly.
 
+## Push notifications
+
+Reminders can reach phones and laptops as browser notifications (Web Push). What that means for your server:
+
+- **Outgoing connections** go only to the push services of the common browsers: `fcm.googleapis.com` (Chrome and most others), `*.push.services.mozilla.com` (Firefox), `web.push.apple.com` (Safari, iPhone, iPad) and `*.notify.windows.com` (Edge on Windows). Any other address a browser hands over is refused, and every address is checked again when connecting, so it cannot lead into your network. If you restrict outgoing traffic, allow these hosts on port 443.
+- **What the push services see:** that your server sends a message to a device, when, and how large it is. The content is encrypted for the device.
+- **The server's push keys** (VAPID) are made on first start and kept in the database, so they are in your backups. There is nothing to configure. As contact for the push services, the server sends `SITE_URL`; Apple refuses `localhost` there.
+- **If the private key may have leaked** (e.g. a database dump got out), make new keys. All devices are then removed, and people turn notifications on again in the app:
+
+  ```sh
+  docker compose exec server node --import tsx src/cli/rotate-push-keys.ts
+  ```
+
 ## If something happens
 
 If you suspect a break-in: stop the containers, renew `JWT_SECRET`/`JWT_KEYS`/`APP_SECRET` and passwords, ask users to sign in again. You report a **vulnerability in the project** privately, see [SECURITY.md](https://github.com/erik1g/study-manager/blob/main/.github/SECURITY.md).

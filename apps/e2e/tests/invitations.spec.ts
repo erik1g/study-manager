@@ -8,7 +8,7 @@ test("lädt ein registriertes Mitglied direkt ein; es nimmt in den Benachrichtig
   const subject = SUBJECT[info.project.name] ?? "Thermodynamik";
   await signIn(page, "mira");
   await openSubject(page, subject);
-  await page.getByRole("navigation", { name: "Bereiche des Fachs" }).getByRole("button", { name: "Mitglieder, Aktivität und Papierkorb" }).click();
+  await page.getByRole("navigation", { name: "Bereiche des Fachs" }).getByRole("button", { name: "Mitglieder, Aktivität, Papierkorb und Erinnerungen" }).click();
   await page.getByRole("menuitem", { name: "Mitglieder" }).click();
 
   const add = page.getByRole("region", { name: "Mitglied hinzufügen" });

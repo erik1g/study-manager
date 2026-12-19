@@ -1,6 +1,6 @@
 // The data of the Study Manager. Accounts themselves live in Supabase Auth
 // (`auth.users`); a profile here carries what the app knows about them.
-import type { Locale } from "@study/shared";
+import type { Locale, ReminderBefore, ReminderEntry } from "@study/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -19,6 +19,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   vector,
 } from "drizzle-orm/pg-core";
@@ -124,6 +125,10 @@ export const courseMembers = pgTable(
     /** Each member colours the subject as they like. */
     color: text("color"),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Each member decides whether the subject's deadlines remind them. */
+    reminders: boolean("reminders").notNull().default(true),
+    /** When that switch last changed; reminders due before it are not sent late. */
+    remindersChangedAt: at("reminders_changed_at"),
   },
   (t) => [primaryKey({ columns: [t.courseId, t.userId] }), index().on(t.userId)],
 );
@@ -169,11 +174,58 @@ export const notifications = pgTable(
     courseId: uuid("course_id").references(() => courses.id, { onDelete: "cascade" }),
     actorId: uuid("actor_id").references(() => profiles.id, { onDelete: "set null" }),
     data: jsonb("data").notNull().default({}),
+    /** Names what a reminder is about, so that it is made only once. */
+    dedupeKey: text("dedupe_key"),
     createdAt: createdAt(),
     readAt: at("read_at"),
   },
-  (t) => [index().on(t.userId, t.createdAt)],
+  (t) => [index().on(t.userId, t.createdAt), uniqueIndex().on(t.userId, t.dedupeKey)],
 );
+
+/** When a user wants to be reminded of deadlines and tasks; without a row the defaults apply. */
+export const reminderSettings = pgTable("reminder_settings", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => profiles.id, { onDelete: "cascade" }),
+  deadlinesOn: boolean("deadlines_on").notNull(),
+  deadlines: jsonb("deadlines").$type<ReminderEntry[]>().notNull(),
+  tasksOn: boolean("tasks_on").notNull(),
+  tasks: jsonb("tasks").$type<ReminderBefore[]>().notNull(),
+  /** Push messages say only "a deadline is due", not what. */
+  genericPush: boolean("generic_push").notNull().default(false),
+  /** Reminders due before a change of the settings are not sent late. */
+  updatedAt: at("updated_at").notNull().defaultNow(),
+});
+
+/** A device (browser) that receives push messages of a user. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    /** Where the browser's push service takes messages for this device. */
+    endpoint: text("endpoint").notNull().unique(),
+    /** The device's keys for encrypting the messages. */
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** A name for the list, such as "Firefox on Windows". */
+    device: text("device").notNull(),
+    createdAt: createdAt(),
+    lastSuccessAt: at("last_success_at"),
+    /** Failed sends in a row. */
+    failures: integer("failures").notNull().default(0),
+  },
+  (t) => [index().on(t.userId)],
+);
+
+/** Secrets of the installation that the server makes itself, such as its push keys. */
+export const instanceSecrets = pgTable("instance_secrets", {
+  name: text("name").primaryKey(),
+  value: text("value").notNull(),
+  createdAt: createdAt(),
+});
 
 /** A document of a subject, stored as a plain file on disk. */
 export const files = pgTable(
@@ -220,6 +272,8 @@ export const deadlines = pgTable(
     createdBy: uuid("created_by").references(() => profiles.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: at("updated_at").notNull().defaultNow(),
+    /** Who changed it last; they are not reminded late of their own change. */
+    updatedBy: uuid("updated_by").references(() => profiles.id, { onDelete: "set null" }),
     deletedAt: at("deleted_at"),
     deletedBy: uuid("deleted_by").references(() => profiles.id, { onDelete: "set null" }),
   },
