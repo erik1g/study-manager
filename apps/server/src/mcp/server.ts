@@ -10,9 +10,13 @@ import { z } from "zod";
 import { FILE_FOLDERS, MODULE_BATCH, moduleSchema } from "@study/shared";
 import type { Identity } from "../auth/identity.ts";
 import { AppError } from "../domain/errors.ts";
+import { LINK_MINUTES } from "../domain/uploadLinks.ts";
 import { MARKDOWN_MAX_BYTES } from "../domain/files.ts";
 import type { Services } from "../services.ts";
 import { pdfText } from "../text/pdf.ts";
+
+/** What belongs in which document folder, for Claude. */
+const FOLDER_GUIDE = "skripte: lecture scripts and slides; uebungen: exercise sheets and their solutions; altklausuren: past exams; sonstiges: everything else";
 
 const INSTRUCTIONS = `Study Manager: the user's study cloud. Courses (shared with fellow students, with roles), \
 documents (scripts, exercises, past exams), shared deadlines, private tasks with time planning, \
@@ -54,7 +58,9 @@ to replace it or keep both.
 Flashcards: propose_cards suggests cards; the user accepts them in the app. Precise questions, short \
 answers, formulas in LaTeX ($…$).
 
-Searching: search_course finds passages in a course's documents by meaning and wording, with the page.`;
+Searching: search_course finds passages in a course's documents by meaning and wording, with the page.
+
+Uploading documents: for each file call prepare_upload with the course and the right folder (${FOLDER_GUIDE}), then send the file to the link. Ask when the course or folder is unclear; never guess the course. Scripts land in the work inbox for an outline. You cannot delete or overwrite documents; that the user does in the app.`;
 
 const json = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] });
 
@@ -173,6 +179,25 @@ export function mcpServer(services: Services, identity: Identity): McpServer {
       throw new AppError(400, "unreadable_type", `${file.mime} cannot be read as text.`);
     },
     true,
+  );
+
+  tool(
+    "prepare_upload",
+    `Gets a one-time link for uploading ONE file into a course's documents, for all members. Course and folder are required: choose the folder from what the file is (${FOLDER_GUIDE}); if unsure, ask the user. Then send the file yourself within ${LINK_MINUTES} minutes as multipart form data, e.g. curl -sS -F "file=@<path>" "<upload_url>". The link works once and fixes course, folder and name; one link per file. An existing file is never overwritten: the same name gets "(2)". Tell the user where each file landed. The link is a permission: never show it to anyone else or put it anywhere. In Claude.ai or Claude Desktop, where you cannot read the user's files, let the user upload in the app instead.`,
+    {
+      course_id: z.string().uuid(),
+      folder: z.enum(FILE_FOLDERS),
+      file_name: z.string().min(1).max(180).describe('the name it should have, with extension, e.g. "Übung 3.pdf"'),
+    },
+    async ({ course_id, folder, file_name }) => {
+      const link = await services.uploadLinks.create(user, course_id, folder, file_name);
+      return {
+        upload_url: `${services.siteUrl}/api/files/upload/${link.token}`,
+        name: link.name,
+        folder: link.folder,
+        expires_at: link.expiresAt,
+      };
+    },
   );
 
   tool(

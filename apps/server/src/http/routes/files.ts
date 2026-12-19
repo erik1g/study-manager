@@ -1,9 +1,11 @@
 import { createReadStream } from "node:fs";
+import { rm } from "node:fs/promises";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import type { Services } from "../../services.ts";
 import { who } from "../app.ts";
 import { receiveUploads } from "../uploads.ts";
+import { actingVia } from "../../domain/activity.ts";
 import { AppError } from "../../domain/errors.ts";
 
 export const fileRoutes =
@@ -25,6 +27,29 @@ export const fileRoutes =
         saved.push(file);
       }
       return saved;
+    });
+
+    /**
+     * One file through a one-time link from the user's Claude (MCP
+     * prepare_upload). No sign-in: the link is the permission, and it fixes
+     * the course, folder and name; the domain checks the role again.
+     */
+    app.post<{ Params: { token: string } }>("/api/files/upload/:token", async (request) => {
+      // Nothing is written to disk for a link that is used up or expired.
+      if (!services.uploadLinks.isOpen(request.params.token)) throw new AppError(404, "upload_link_invalid");
+      const uploads = await receiveUploads(request, services.filesDir);
+      const [upload, ...rest] = uploads;
+      for (const extra of rest) await rm(extra.tempPath, { force: true });
+      if (!upload) throw new AppError(400, "no_file");
+      if (rest.length > 0) {
+        await rm(upload.tempPath, { force: true });
+        throw new AppError(400, "one_file_per_link");
+      }
+      const file = await new Promise<Awaited<ReturnType<typeof services.uploadLinks.use>>>((resolve, reject) =>
+        actingVia("claude", () => void services.uploadLinks.use(request.params.token, upload).then(resolve, reject)),
+      );
+      services.indexLater(file.id);
+      return { id: file.id, name: file.name, folder: file.folder, courseId: file.courseId, size: file.size };
     });
 
     /** The content, with byte ranges so that PDFs open before they are fully loaded. */

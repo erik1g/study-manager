@@ -8,6 +8,7 @@ import { calendarOf } from "./domain/calendar.ts";
 import { connectedAppsOf } from "./domain/connectedApps.ts";
 import { coursesOf } from "./domain/courses.ts";
 import { filesOf } from "./domain/files.ts";
+import { uploadLinksOf } from "./domain/uploadLinks.ts";
 import { flashcardsOf } from "./domain/flashcards.ts";
 import { inboxOf } from "./domain/inbox.ts";
 import { invitationsOf } from "./domain/invitations.ts";
@@ -43,6 +44,7 @@ export function buildServices(options: ServiceOptions) {
   const courses = coursesOf(db);
   const notes = notesOf(db);
   const recordings = recordingsOf(db, notes);
+  const files = filesOf(db, options.filesDir);
   return {
     db,
     authenticator: options.authenticator,
@@ -64,7 +66,9 @@ export function buildServices(options: ServiceOptions) {
       void fileId;
     },
     programs: programsOf(db, options.filesDir),
-    files: filesOf(db, options.filesDir),
+    files,
+    /** One-time links through which the user's Claude uploads a document. */
+    uploadLinks: uploadLinksOf(db, files),
     planning: planningOf(db),
     reminders: remindersOf(db),
     push: pushOf(db, { siteUrl: options.siteUrl, transport: options.pushTransport }),
